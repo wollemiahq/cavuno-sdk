@@ -296,8 +296,16 @@ async function probeSitemap(
     }
     let child = await probe(fetchImpl, childUrl);
     // Concurrent SSR on one Worker isolate 503s the first child while
-    // the index is still warm (Cybersecurity marketing.xml 2026-08-25).
-    if (!child.ok && (child.status === 503 || child.status === 0)) {
+    // the index is still warm. Retry with capped exponential backoff and
+    // equal jitter (3 attempts, 300ms base, 2s cap).
+    for (
+      let attempt = 1;
+      attempt < 3 && !child.ok && (child.status === 503 || child.status === 0);
+      attempt++
+    ) {
+      const cappedExp = Math.min(2_000, 300 * 2 ** (attempt - 1));
+      const delayMs = Math.floor(cappedExp * (0.5 + 0.5 * Math.random()));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
       child = await probe(fetchImpl, childUrl);
     }
     const childDoc = child.ok ? parseSitemap(child.body) : null;
