@@ -76,6 +76,33 @@ export function redactUrlForLog(value: string): string {
   }
 }
 
+const PLACEHOLDER_STATUS_TEXT = /^<none>$/i;
+
+function meaningfulStatusText(statusText: string | undefined): string {
+  const trimmed = statusText?.trim() ?? '';
+  if (!trimmed || PLACEHOLDER_STATUS_TEXT.test(trimmed)) return '';
+  return trimmed;
+}
+
+function summarizeNonJsonBody(rawText: string): string {
+  const trimmed = rawText.trim();
+  if (!trimmed) return '';
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(trimmed);
+  if (titleMatch) {
+    const title = titleMatch[1]!.replace(/\s+/g, ' ').trim();
+    if (title) return title.slice(0, 120);
+  }
+  if (/^<(?:!doctype|html|head|body)\b/i.test(trimmed)) return '';
+  return trimmed.replace(/\s+/g, ' ').slice(0, 160);
+}
+
+function fallbackErrorMessage(res: Response, rawText: string): string {
+  const statusText = meaningfulStatusText(res.statusText);
+  if (statusText) return statusText;
+  const snippet = summarizeNonJsonBody(rawText);
+  return snippet ? `HTTP ${res.status}: ${snippet}` : `HTTP ${res.status}`;
+}
+
 export class BoardClient {
   readonly storage: CustomStorage;
   private readonly basePath: string;
@@ -168,12 +195,22 @@ export class BoardClient {
     if (res.status === 204) return undefined as T;
     if (res.ok) return (await res.json()) as T;
 
-    let parsed: unknown;
+    let rawText = '';
     try {
-      parsed = await res.json();
+      rawText = await res.text();
     } catch {
-      parsed = undefined;
+      rawText = '';
     }
+    let parsed: unknown;
+    if (rawText) {
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = undefined;
+      }
+    }
+    const headerRequestId =
+      res.headers.get('x-request-id') ?? res.headers.get('cf-ray') ?? undefined;
     const envelope = (
       parsed as { error?: { code?: unknown; message?: unknown } } | undefined
     )?.error;
@@ -184,15 +221,19 @@ export class BoardClient {
         ? new BoardApiError({
             status: res.status,
             code: envelope.code,
-            message: envelope.message,
+            message:
+              envelope.message.trim() ||
+              `${envelope.code} (HTTP ${res.status})`,
             details: (envelope as { details?: unknown }).details,
-            requestId: (envelope as { requestId?: string }).requestId,
+            requestId:
+              (envelope as { requestId?: string }).requestId ?? headerRequestId,
             raw: parsed,
           })
         : new BoardApiError({
             status: res.status,
             code: 'unknown_error',
-            message: res.statusText || 'Request failed',
+            message: fallbackErrorMessage(res, rawText),
+            requestId: headerRequestId,
             raw: parsed,
           });
     this.options.logger?.error(
