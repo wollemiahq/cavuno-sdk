@@ -391,6 +391,66 @@ describe('response parsing and errors', () => {
     expect(apiErr.message).toBe('Bad Gateway');
   });
 
+  it('replaces HTTP/2 placeholder "<none>" statusText with HTTP status, HTML title or plain-text snippet, and ray id', async () => {
+    stubFetch(
+      () =>
+        new Response(
+          '<!doctype html><html><head><title>api.cavuno.com | 522: Connection timed out</title></head><body>error</body></html>',
+          {
+            status: 522,
+            statusText: '<none>',
+            headers: { 'cf-ray': 'abc123-SYD' },
+          },
+        ),
+    );
+    const htmlErr = (await makeClient()
+      .fetch('/jobs')
+      .catch((e: unknown) => e)) as BoardApiError;
+    expect(htmlErr).toBeInstanceOf(BoardApiError);
+    expect(htmlErr.status).toBe(522);
+    expect(htmlErr.code).toBe('unknown_error');
+    expect(htmlErr.message).toBe(
+      'HTTP 522: api.cavuno.com | 522: Connection timed out',
+    );
+    expect(htmlErr.requestId).toBe('abc123-SYD');
+
+    stubFetch(
+      () =>
+        new Response('', {
+          status: 502,
+          statusText: '<none>',
+        }),
+    );
+    const emptyErr = (await makeClient()
+      .fetch('/jobs')
+      .catch((e: unknown) => e)) as BoardApiError;
+    expect(emptyErr.message).toBe('HTTP 502');
+
+    stubFetch(
+      () =>
+        new Response('upstream overloaded', {
+          status: 503,
+          statusText: '',
+        }),
+    );
+    const textErr = (await makeClient()
+      .fetch('/jobs')
+      .catch((e: unknown) => e)) as BoardApiError;
+    expect(textErr.message).toBe('HTTP 503: upstream overloaded');
+  });
+
+  it('falls back to code and status when an error envelope carries an empty message', async () => {
+    stubFetch(() =>
+      jsonResponse({ error: { code: 'internal_error', message: '' } }, 500),
+    );
+    const err = (await makeClient()
+      .fetch('/jobs')
+      .catch((e: unknown) => e)) as BoardApiError;
+    expect(err.status).toBe(500);
+    expect(err.code).toBe('internal_error');
+    expect(err.message).toBe('internal_error (HTTP 500)');
+  });
+
   it('a network rejection from fetch propagates unwrapped', async () => {
     const boom = new TypeError('fetch failed');
     vi.stubGlobal(
