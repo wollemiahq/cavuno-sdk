@@ -18,6 +18,8 @@ export {
 export const WELL_KNOWN_COLLECT_EVENTS_PATH =
   '/.well-known/cavuno/collect/v0/events';
 
+const PROXY_COLLECT_TIMEOUT_MS = 10_000;
+
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -116,11 +118,41 @@ async function proxyCollect(
   if (body === null) {
     return withCors(new Response(null, { status: 413 }));
   }
-  const upstream = await fetch(target.toString(), {
-    method: 'POST',
-    headers,
-    body,
-  });
+
+  const controller = new AbortController();
+  const outerSignal = request.signal;
+  const onOuterAbort = () => {
+    controller.abort(outerSignal?.reason);
+  };
+  if (outerSignal?.aborted) {
+    onOuterAbort();
+  } else {
+    outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+  }
+  const timer = outerSignal?.aborted
+    ? undefined
+    : setTimeout(() => {
+        const err = new Error(
+          `Analytics collect proxy timed out after ${PROXY_COLLECT_TIMEOUT_MS}ms`,
+        );
+        err.name = 'TimeoutError';
+        controller.abort(err);
+      }, PROXY_COLLECT_TIMEOUT_MS);
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(target.toString(), {
+      method: 'POST',
+      headers,
+      body,
+      signal: controller.signal,
+    });
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+    outerSignal?.removeEventListener('abort', onOuterAbort);
+  }
 
   return withCors(
     new Response(upstream.body, {
