@@ -155,9 +155,9 @@ const SKILL_ROOTS = [
  * upgrade they silently go stale until setup is re-run.
  */
 function checkSkillsFreshness(projectRoot: string): CheckResult {
-  const roots = SKILL_ROOTS.map((root) => join(projectRoot, root)).filter(
-    (root) => existsSync(root),
-  );
+  const roots = SKILL_ROOTS.map((root) =>
+    join(/*turbopackIgnore: true*/ projectRoot, root),
+  ).filter((root) => existsSync(/*turbopackIgnore: true*/ root));
   if (roots.length === 0) {
     return STATIC_SKILLS(
       'skip',
