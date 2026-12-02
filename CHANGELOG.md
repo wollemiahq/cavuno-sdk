@@ -3,6 +3,47 @@
 This changelog records changes that affect Board API compatibility, exported
 types, runtime behavior, or supported integration patterns.
 
+## 4.85.0 — 2026-12-02
+
+- Checkout amount for analytics. `jobPosting.getCheckout()`
+  (`GET /v1/boards/{identifier}/job-postings/checkout/{sessionId}`) returns
+  `amountCents` and `currency`. `amountCents` is in the currency's smallest
+  Stripe unit: cents for USD, whole yen for JPY, thousandths for KWD. Once
+  `status` is `paid` it is what the poster paid after any promotion code;
+  before that it is the plan's list price. `currency` is a lowercase ISO 4217
+  code such as `usd`. Both are `null` only on old orders recorded without
+  them. Convert to a decimal value per currency before you send it to an
+  analytics tool, for example as a GA4 `purchase` event's `value`, and use the
+  session ID as `transaction_id` so a page refresh does not count the sale
+  twice.
+- Without a `successUrl`, job posting checkout now returns the buyer to the
+  board's employer jobs page with `checkout_success=1`, `job_id` and
+  `session_id`, so that page can read the outcome.
+- Offline boards. A board whose owner's subscription is paused or has lapsed
+  is offline: the board context reports `features.offline: true`, and content
+  reads return 402 with the new `board_offline` error code. No password grant
+  opens an offline board. Render one "this board is offline" page from the
+  context, served with a 503 so search engines keep the board's URLs. Email
+  opt-out links keep working while a board is offline.
+- Content version. The board context returns `contentVersion`, an opaque
+  value that changes once new jobs, companies, taxonomy, salaries, plans, blog
+  posts or settings are readable. Send it as the `v` query parameter on the
+  board's GET reads, which ignore it, so a cache keyed by URL misses after
+  content changes. A content read whose `Cache-Control` has `s-maxage`, other
+  than a sitemap, can then be kept until the version changes. When it is
+  `null`, cache content reads briefly.
+- Boards served from a folder. `createWellKnownHandler()` and
+  `emitWellKnownManifest()` take `basePath`, such as `/careers` for a board at
+  `example.com/careers`. Give `routes` as the router sees them, without the
+  folder; the manifest names every role under it and carries it as
+  `basePath`. An invalid folder throws when the handler is created.
+- Clearer errors. When a failed response has no error envelope,
+  `BoardApiError.message` is `HTTP <status>` with the page title or a short
+  body excerpt, instead of an empty or `<none>` status text. `requestId`
+  falls back to the response's `x-request-id` header.
+- The analytics collect proxy gives up on the upstream request after 10
+  seconds, and stops when the incoming request is aborted.
+
 ## 4.84.0 — 2026-11-25
 
 - Changing a company's website to a new domain is now a request, not an
