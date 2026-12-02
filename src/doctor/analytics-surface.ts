@@ -48,7 +48,7 @@ function walkFiles(root: string, out: string[]): void {
 export function checkAnalyticsSurface(projectRoot: string): CheckResult {
   const files: string[] = [];
   for (const name of SCAN_ROOTS) {
-    walkFiles(join(projectRoot, name), files);
+    walkFiles(join(/*turbopackIgnore: true*/ projectRoot, name), files);
   }
 
   if (files.length === 0) {
