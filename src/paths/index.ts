@@ -313,7 +313,18 @@ export const BOARD_PATHS = {
    * one definition.
    */
   alertsManage: '/alerts/manage',
+  /**
+   * @deprecated Use `subscribeConfirm`. The confirmation page for job alerts
+   * and newsletter sign-ups alike. Links already sent point here, so a site
+   * that served this path keeps serving it.
+   */
   alertsConfirm: '/alerts/confirm',
+  /**
+   * The confirmation page for a job alert or newsletter sign-up: the person
+   * lands here from the confirmation email (`?token=…`) and the page
+   * completes the sign-up with `board.jobAlerts.confirm({ token })`.
+   */
+  subscribeConfirm: '/subscribe/confirm',
   /** The digital product catalogue. */
   products: '/products',
   /** A signed-in board user's purchased products. */
