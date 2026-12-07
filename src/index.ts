@@ -7,6 +7,7 @@ import {
 import { DEFAULT_CAVUNO_API_URL } from './constants';
 import { authNamespace } from './namespaces/auth';
 import { blogNamespace } from './namespaces/blog';
+import { clientRequestsNamespace } from './namespaces/client-requests';
 import { collectionsNamespace } from './namespaces/collections';
 import { companiesNamespace } from './namespaces/companies';
 import { emailPreferencesNamespace } from './namespaces/email-preferences';
@@ -153,6 +154,7 @@ export function createBoardClient(options: CreateBoardClientOptions) {
     auth: authNamespace(client, options.board),
     me: meNamespace(client),
     invites: invitesNamespace(client),
+    clientRequests: clientRequestsNamespace(client),
     password: passwordNamespace(client),
     taxonomy: taxonomyNamespace(client),
     search: searchNamespace(client),
@@ -291,6 +293,11 @@ export type {
   CompanyMemberInvitePreview,
   PreviewCompanyMemberInviteBody,
 } from './types/invites';
+export type {
+  AnswerClientRequestBody,
+  ClientRequestPreview,
+  PreviewClientRequestBody,
+} from './types/client-requests';
 export type {
   BoardSubscribeInput,
   MarketingConsent,
@@ -467,6 +474,12 @@ export type {
   Seniority,
 } from './types/jobs';
 export type {
+  AgencyClientAccess,
+  AgencyClientCandidate,
+  AgencyClientsListQuery,
+  AgencyClientsSearchQuery,
+  ClientCompanyLogo,
+  RequestAgencyClientsBody,
   Alert,
   AlertBody,
   CreateAlertBody,

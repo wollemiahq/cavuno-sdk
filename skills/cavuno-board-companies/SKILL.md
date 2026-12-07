@@ -78,6 +78,43 @@ employer's bank debit or transfer for the job has not cleared. The job stays a
 payment-processing state rather than an unpaid draft: in the job list, label it
 "Payment processing" instead of "Draft".
 
+## Recruitment agencies and client authorizations
+
+When `board.context().features.recruitmentAgenciesEnabled` is `true`, an
+employer user can register a recruitment agency via
+`board.me.companies.create({ name, website, accountType: 'recruitment_agency' })`.
+Check `membership.company.accountType === 'recruitment_agency'` before
+entering the posting workspace. The agency's membership follows the board's
+employer approval setting like any other company membership.
+
+Agencies manage client authorizations via `board.me.companies.clients.*`:
+
+```ts snippet
+const { data: clients } = await board.me.companies.clients.list('acme-agency', {
+  status: 'approved',
+});
+const { data: candidates } = await board.me.companies.clients.search(
+  'acme-agency',
+  { q: 'foundation' });
+const { publicUrl } = await board.me.companies.clients.uploadLogo(
+  'acme-agency',
+  file);
+// One client per request, with a note for the board or a contact at the client.
+await board.me.companies.clients.request('acme-agency', {
+  clientCompanyIds: [candidates[0].id],
+  note: 'We run their engineering hiring.',
+});
+```
+
+Agencies allowed to post for any client may request several clients at once,
+including new ones: `newClients: [{ name, website, logoUrl: publicUrl }]`.
+
+When creating or editing a job from an agency workspace, pass `hiringCompanyId`
+(or `newHiringCompany` when `agencyClientPolicy === 'any_client'`) and optionally
+`isConfidential` / `confidentialDisplayMode` (`'anonymous' | 'via_agency'`).
+Filter agency jobs by client via `board.me.companies.jobs.list(slug, { clientCompanyId })`.
+Billing options, credits, slots, and checkout remain scoped to the agency `:slug`.
+
 ## Render the company profile form
 
 `board.context().forms.company` is the company profile form as one ordered list, set by the operator. Use it for `board.me.companies.create` and `update`: render in order, skip entries with `visible: false`, and validate `required` in the form before saving.

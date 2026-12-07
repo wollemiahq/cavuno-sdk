@@ -42,9 +42,92 @@ export function encodePathSegment(segment: string): string {
   }
 }
 
+/**
+ * Canonical reserved company slug used in confidential job detail URLs
+ * (`/companies/confidential/jobs/<jobSlug>`). No real company may claim this
+ * slug, and `/companies/confidential` is never a public company page.
+ */
+export const CONFIDENTIAL_COMPANY_SLUG = 'confidential' as const;
+
+/**
+ * Localized confidential company slugs by board language code. Non-Latin
+ * scripts default to the ASCII canonical `'confidential'` so URLs stay safe
+ * across sitemaps, redirects, and email links.
+ */
+export const CONFIDENTIAL_COMPANY_SLUGS_BY_LANGUAGE: Readonly<
+  Record<string, string>
+> = {
+  en: 'confidential',
+  de: 'vertraulich',
+  fr: 'confidentiel',
+  es: 'confidencial',
+  pt: 'confidencial',
+  nl: 'vertrouwelijk',
+  it: 'riservato',
+  sv: 'konfidentiell',
+  da: 'fortrolig',
+  nb: 'konfidensiell',
+  fi: 'luottamuksellinen',
+  pl: 'poufne',
+  cs: 'duverne',
+  tr: 'gizli',
+  ja: 'confidential',
+  ko: 'confidential',
+  zh: 'confidential',
+  hi: 'confidential',
+  ru: 'confidential',
+};
+
+/** Full set of reserved confidential slugs across all supported board languages. */
+export const RESERVED_CONFIDENTIAL_COMPANY_SLUGS: ReadonlySet<string> = new Set(
+  Object.values(CONFIDENTIAL_COMPANY_SLUGS_BY_LANGUAGE),
+);
+
+/** Resolve the board-language confidential company slug sentinel. */
+export function confidentialCompanySlug(boardLanguage?: string | null): string {
+  const normalized = boardLanguage?.trim().toLowerCase().split(/[-_]/)[0];
+  if (!normalized) return CONFIDENTIAL_COMPANY_SLUG;
+  return (
+    CONFIDENTIAL_COMPANY_SLUGS_BY_LANGUAGE[normalized] ??
+    CONFIDENTIAL_COMPANY_SLUG
+  );
+}
+
+/** True when `slug` matches any reserved confidential sentinel slug. */
+export function isConfidentialCompanySlug(
+  slug: string | null | undefined,
+): boolean {
+  if (!slug) return false;
+  return RESERVED_CONFIDENTIAL_COMPANY_SLUGS.has(slug.trim().toLowerCase());
+}
+
 /** Job detail — the canonical, indexed job URL. Requires BOTH slugs. */
 export function jobDetailPath(companySlug: string, jobSlug: string): string {
   return `/companies/${encodePathSegment(companySlug)}/jobs/${encodePathSegment(jobSlug)}`;
+}
+
+/**
+ * Resolve the board-relative detail path for a public job, handling
+ * confidential jobs cleanly via `detailCompanySlug` or
+ * `confidentialCompanySlug(boardLanguage)`. Returns `null` when unlinkable.
+ */
+export function resolveJobDetailPath(
+  job: {
+    slug?: string | null;
+    isConfidential?: boolean | null;
+    detailCompanySlug?: string | null;
+    company?: { slug?: string | null } | null;
+  },
+  boardLanguage?: string | null,
+): string | null {
+  if (!job.slug) return null;
+  const companySlug =
+    job.detailCompanySlug ??
+    (job.isConfidential === true
+      ? confidentialCompanySlug(boardLanguage)
+      : (job.company?.slug ?? null));
+  if (!companySlug) return null;
+  return jobDetailPath(companySlug, job.slug);
 }
 
 /** Category (keyword) job listing. */
