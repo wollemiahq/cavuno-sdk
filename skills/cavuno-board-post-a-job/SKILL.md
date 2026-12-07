@@ -9,6 +9,8 @@ The public posting funnel is anonymous and rate-limited. Its invariant is status
 
 Employer dashboard job management belongs to `board.me.companies.jobs.*`. Candidate access payments belong to `cavuno-board-paywall`.
 
+Confidential job postings are controlled by `board.context().features.confidentialPostingPolicy` (`'off' | 'agencies_only' | 'all'`) and are only available to signed-in company/agency accounts via `board.me.companies.jobs.create` / `update` (never on the anonymous funnel). When `isConfidential: true`, recruitment agencies may omit `hiringCompanyId` (unlinked confidential) and choose `confidentialDisplayMode: 'anonymous' | 'via_agency'`.
+
 ## Select a plan
 
 ```ts snippet

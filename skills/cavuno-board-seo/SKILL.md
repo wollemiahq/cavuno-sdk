@@ -52,7 +52,9 @@ Finish only after every applicable branch check passes:
 - Each emitted JSON-LD value is non-null and is serialized in an
   `application/ld+json` script.
 - Job detail validates as `JobPosting` in Google's Rich Results test; a
-  worldwide-remote job contains all 249 country codes.
+  worldwide-remote job contains all 249 country codes; a confidential job emits
+  literal `hiringOrganization: { '@type': 'Organization', name: 'confidential' }`
+  with no `sameAs` or `logo`.
 - Breadcrumb schema appears only with at least two non-blank crumbs.
 - Blog post and author pages emit their matching `Article` and `ProfilePage`
   objects with canonical absolute URLs.

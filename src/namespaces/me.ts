@@ -6,6 +6,10 @@ import type { ListEnvelope } from '../types/common';
 import type { MarketingConsent } from '../types/marketing-consent';
 import type {
   AddApplicantNoteBody,
+  AgencyClientAccess,
+  AgencyClientCandidate,
+  AgencyClientsListQuery,
+  AgencyClientsSearchQuery,
   Alert,
   AlertBody,
   CreateAlertBody,
@@ -25,6 +29,7 @@ import type {
   CandidateProfile,
   CandidateSkill,
   ClaimableCompany,
+  ClientCompanyLogo,
   CompanyBillingPortalBody,
   CompanyBillingPortalSession,
   CompanyMembership,
@@ -97,6 +102,7 @@ import type {
   TalentListMembership,
   AddTalentListMemberBody,
   UpdateTalentListBody,
+  RequestAgencyClientsBody,
   RequestEmailChangeBody,
   ReportBody,
   Resume,
@@ -1036,6 +1042,63 @@ export function meNamespace(client: BoardClient) {
           `/me/companies/${encodeURIComponent(slug)}/logo`,
           { ...options, method: 'POST', body: form },
         );
+      },
+
+      /** Client company authorizations for an approved recruitment agency. */
+      clients: {
+        /** List authorized and requested client companies for this agency. */
+        list(
+          slug: string,
+          query?: AgencyClientsListQuery,
+          options?: FetchOptions,
+        ) {
+          return client.fetch<ListEnvelope<AgencyClientAccess>>(
+            `/me/companies/${encodeURIComponent(slug)}/clients`,
+            { ...options, query },
+          );
+        },
+
+        /** Search board companies an agency can request or post for. */
+        search(
+          slug: string,
+          query: AgencyClientsSearchQuery,
+          options?: FetchOptions,
+        ) {
+          return client.fetch<ListEnvelope<AgencyClientCandidate>>(
+            `/me/companies/${encodeURIComponent(slug)}/clients/search`,
+            { ...options, query },
+          );
+        },
+
+        /** Upload a staged logo for a proposed or new client company (JPEG/PNG/WebP/GIF, ≤2 MB). */
+        uploadLogo(slug: string, file: Blob, options?: FetchOptions) {
+          const form = new FormData();
+          form.append('file', file);
+          return client.fetch<ClientCompanyLogo>(
+            `/me/companies/${encodeURIComponent(slug)}/clients/logo`,
+            { ...options, method: 'POST', body: form },
+          );
+        },
+
+        /** Request posting access for existing companies and/or propose new client companies. */
+        request(
+          slug: string,
+          body: RequestAgencyClientsBody,
+          options?: FetchOptions,
+        ) {
+          return client.fetch<ListEnvelope<AgencyClientAccess>>(
+            `/me/companies/${encodeURIComponent(slug)}/clients/requests`,
+            { ...options, method: 'POST', body },
+          );
+        },
+
+        /** Cancel a pending client access request owned by this agency. */
+        cancelRequest(slug: string, accessId: string, options?: FetchOptions) {
+          return client.fetch<void>(
+            `/me/companies/${encodeURIComponent(slug)}/clients/requests/${encodeURIComponent(accessId)}`,
+            { ...options, method: 'DELETE' },
+          );
+        },
       },
 
       /** The work-email verification state machine for a pending claim. */
