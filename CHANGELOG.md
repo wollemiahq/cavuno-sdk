@@ -3,6 +3,26 @@
 This changelog records changes that affect Board API compatibility, exported
 types, runtime behavior, or supported integration patterns.
 
+## 4.86.0 — 2026-12-07
+
+- One confirmation page for sign-ups. `BOARD_PATHS.subscribeConfirm`
+  (`/subscribe/confirm`) is the page a person lands on from the confirmation
+  email of a job alert or a newsletter sign-up. It completes the sign-up with
+  `jobAlerts.confirm({ token })`
+  (`POST /v1/boards/{identifier}/job-alerts/confirm`) and words the outcome by
+  the response's `subscription`: `job_alerts`, or `marketing` for a newsletter
+  sign-up, which never turns job alerts on. `BOARD_PATHS.alertsConfirm`
+  (`/alerts/confirm`) is deprecated. Keep serving `/alerts/confirm` if your
+  site already did, because emails already sent link there.
+- `createGoHandler()` and `resolveGoRedirect()` take `subscribeConfirmPath`.
+  Confirmation emails link to `/go/alerts-confirm?token=…`, which now forwards
+  to that path with the query kept. Without it, the link still lands on
+  `/alerts/confirm`, so pass `BOARD_PATHS.subscribeConfirm` once your site
+  serves the page.
+- A confirmation link opened a second time answers `already_confirmed` while
+  the person is still subscribed, or `waitlisted` while the board can't send
+  to them yet, instead of `not_found`.
+
 ## 4.85.0 — 2026-12-02
 
 - Checkout amount for analytics. `jobPosting.getCheckout()`
