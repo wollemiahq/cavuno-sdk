@@ -49,10 +49,10 @@ import {
   companyMarketPath,
   companyPath,
   companySalaryPath,
-  jobDetailPath,
   jobsCategoryPath,
   jobsLocationPath,
   jobsSkillPath,
+  resolveJobDetailPath,
   salaryLocationPath,
   salarySkillPath,
   salaryTitlePath,
@@ -415,11 +415,15 @@ async function jobsLocations(
 }
 
 async function jobDetails(board: BoardSdk, origin: string): Promise<string[]> {
-  const jobs = await enumerateJobs(board);
+  const [jobs, { language }] = await Promise.all([
+    enumerateJobs(board),
+    board.context(),
+  ]);
   const seen = new Set<string>();
   for (const job of jobs) {
-    if (!job.company?.slug || !job.slug) continue;
-    seen.add(`${origin}${jobDetailPath(job.company.slug, job.slug)}`);
+    const path = resolveJobDetailPath(job, language);
+    if (!path) continue;
+    seen.add(`${origin}${path}`);
   }
   return [...seen].sort();
 }

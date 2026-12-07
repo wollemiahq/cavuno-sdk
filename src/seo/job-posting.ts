@@ -38,6 +38,9 @@ export type JsonLdBoard = Pick<PublicBoard, 'name' | 'logoUrl'> & {
 
 /** Organization name precedence, shared by both JSON-LD blocks. */
 function organizationName(job: PublicJob, board: JsonLdBoard): string | null {
+  if (job.isConfidential) {
+    return 'confidential';
+  }
   return (
     job.company?.name ??
     board.legalName ??
@@ -169,6 +172,9 @@ function createHiringOrganization(
   job: PublicJob,
   board: JsonLdBoard,
 ): JsonLdObject | null {
+  if (job.isConfidential) {
+    return { '@type': 'Organization', name: 'confidential' };
+  }
   const name = organizationName(job, board);
   if (!name) return null;
 

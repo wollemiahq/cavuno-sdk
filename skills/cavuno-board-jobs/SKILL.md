@@ -44,6 +44,17 @@ for (const card of first.data) {
 Render `links.public` as the canonical
 `/companies/:companySlug/jobs/:jobSlug` URL.
 
+### Confidential listings
+
+When `card.isConfidential` (or `job.isConfidential`) is `true`, `company` is
+`null` and `detailCompanySlug` carries the localized confidential path segment
+(matching `confidentialCompanySlug(board.context().language)` from
+`@cavuno/board/paths`). Use `resolveJobDetailPath(job, language)` or
+`links.public` to build links, render localized confidential copy (using
+`confidentialAgencyName` when `confidentialDisplayMode === 'via_agency'`), and
+omit any company profile link, logo, or company card. Reject
+`isConfidentialCompanySlug(companySlug)` with 404 on `/companies/:companySlug`.
+
 ### Filter companies by public slug
 
 Frontend URLs carry `companySlug`; pass it directly to the API. Unknown slugs
