@@ -74,7 +74,18 @@ When `sendingPaused` is `true`, add a short note that emails from the board may 
 
 ## Confirmation
 
-The confirmation email links to the board's job alert confirmation page, the same page job alerts use. That page completes the sign-up with `board.jobAlerts.confirm({ token })`; no separate route is needed. `confirmed` and `already_confirmed` mean the person is subscribed, and `not_found` or `expired` mean the link no longer works.
+Job alerts and newsletter sign-ups share one confirmation page, `BOARD_PATHS.subscribeConfirm` (`/subscribe/confirm`). The confirmation email links to `/go/alerts-confirm?token=…`, and your `/go` handler forwards it there once you pass `subscribeConfirmPath` to `createGoHandler`; without it the link lands on `/alerts/confirm`, the confirmation page's earlier path. Keep serving `/alerts/confirm` too if your site already did: emails already sent link there.
+
+```ts snippet
+import { createGoHandler } from '@cavuno/board/go';
+import { BOARD_PATHS } from '@cavuno/board/paths';
+
+const goHandler = createGoHandler({
+  subscribeConfirmPath: BOARD_PATHS.subscribeConfirm,
+});
+```
+
+The page completes the sign-up with `board.jobAlerts.confirm({ token })`. `confirmed` means the person is subscribed now, and `already_confirmed` that they already were, as when the same link is opened a second time. `not_found` or `expired` mean the link no longer works.
 
 The page serves both kinds of link, so word it by `subscription`. A newsletter link answers `subscription: 'marketing'` and never turns job alerts on, so don't tell that person their job alerts are confirmed:
 

@@ -95,6 +95,7 @@ describe('canonical board paths', () => {
     // alert-email surfaces ride the paths module.
     expect(BOARD_PATHS.alertsManage).toBe('/alerts/manage');
     expect(BOARD_PATHS.alertsConfirm).toBe('/alerts/confirm');
+    expect(BOARD_PATHS.subscribeConfirm).toBe('/subscribe/confirm');
   });
 
   it('prefixes an origin, tolerating a trailing slash', () => {

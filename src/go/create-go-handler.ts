@@ -3,7 +3,9 @@
  *
  * Mirrors the hosted-app contract:
  * - `/go/job/<id>` → 302 to jobDetailPath(companySlug, jobSlug)
- * - `/go/alerts-manage` / `/go/alerts-confirm` → 302 carrying query
+ * - `/go/alerts-manage` → 302 carrying query
+ * - `/go/alerts-confirm` → 302 carrying query, to the site's confirmation
+ *   page (`subscribeConfirmPath`, else the deprecated `/alerts/confirm`)
  * - `/go/email-preferences` → 302 with only `token`, to the site's
  *   preferences page (`emailPreferencesPath`), or to the Cavuno-hosted page
  *   when the site declares none
@@ -59,6 +61,14 @@ export interface CreateGoHandlerConfig {
    * would answer 404.
    */
   emailPreferencesPath?: string;
+  /**
+   * The path of the site's confirmation page for job alert and newsletter
+   * sign-ups, such as `BOARD_PATHS.subscribeConfirm`. Confirmation emails
+   * link to `/go/alerts-confirm`, which forwards here with the `token`.
+   * Omit it while the site serves only `/alerts/confirm`, where the
+   * links then go.
+   */
+  subscribeConfirmPath?: string;
 }
 
 /** Where people manage their email when the site has no page of its own. */
@@ -85,7 +95,10 @@ export function resolveGoRedirect(
   parts: readonly string[] | undefined,
   search: string,
   resolvedJob: ResolvedJobSlugs | null,
-  options: { emailPreferencesPath?: string } = {},
+  options: {
+    emailPreferencesPath?: string;
+    subscribeConfirmPath?: string;
+  } = {},
 ): GoRedirectResult {
   const role = parts?.[0];
   const id = parts?.[1];
@@ -111,7 +124,7 @@ export function resolveGoRedirect(
 
   if (role === 'alerts-confirm') {
     return {
-      location: `${BOARD_PATHS.alertsConfirm}${query}`,
+      location: `${options.subscribeConfirmPath ?? BOARD_PATHS.alertsConfirm}${query}`,
       status: 302,
     };
   }
@@ -157,9 +170,11 @@ function partsFromRequest(request: Request): string[] {
  * import { createGoHandler } from '@cavuno/board/go';
  * export const GET = createGoHandler({});
  *
- * // Once the site serves its own email preferences page:
+ * // Once the site serves its own email preferences page and
+ * // `/subscribe/confirm` confirmation page:
  * export const GET = createGoHandler({
  *   emailPreferencesPath: '/email-preferences',
+ *   subscribeConfirmPath: BOARD_PATHS.subscribeConfirm,
  * });
  *
  * // With a future id-lookup:
@@ -168,7 +183,8 @@ function partsFromRequest(request: Request): string[] {
  * });
  */
 export function createGoHandler(config: CreateGoHandlerConfig = {}) {
-  const { lookupJob, origin, emailPreferencesPath } = config;
+  const { lookupJob, origin, emailPreferencesPath, subscribeConfirmPath } =
+    config;
 
   return async function goHandler(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -194,6 +210,7 @@ export function createGoHandler(config: CreateGoHandlerConfig = {}) {
 
     const result = resolveGoRedirect(parts, url.search, resolvedJob, {
       emailPreferencesPath,
+      subscribeConfirmPath,
     });
     const locationBase = origin ?? url.origin;
     return new Response(null, {

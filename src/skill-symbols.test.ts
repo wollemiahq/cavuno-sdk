@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as emailModule from './email';
 import * as filtersModule from './filters';
 import * as formatModule from './format';
+import * as goModule from './go';
 import { createBoardClient } from './index';
 import * as sdk from './index';
 import * as mcpModule from './mcp';
@@ -31,6 +32,7 @@ const SUBPATH_EXPORTS: Record<string, Set<string>> = {
   '/format': new Set(Object.keys(formatModule)),
   '/email': new Set(Object.keys(emailModule)),
   '/filters': new Set(Object.keys(filtersModule)),
+  '/go': new Set(Object.keys(goModule)),
   '/suggest': new Set(Object.keys(suggestModule)),
   '/seo': new Set(Object.keys(seoModule)),
   '/sitemap': new Set(Object.keys(sitemapModule)),

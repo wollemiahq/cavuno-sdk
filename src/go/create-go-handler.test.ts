@@ -123,6 +123,18 @@ describe('createGoHandler', () => {
     );
   });
 
+  it('alerts-confirm goes to the site’s subscribeConfirmPath when it has one', async () => {
+    const handler = createGoHandler({
+      subscribeConfirmPath: '/subscribe/confirm',
+    });
+    const res = await handler(
+      new Request('https://jobs.example.com/go/alerts-confirm?token=z&x=1'),
+    );
+    expect(res.headers.get('Location')).toBe(
+      'https://jobs.example.com/subscribe/confirm?token=z&x=1',
+    );
+  });
+
   it('email-preferences goes to the Cavuno-hosted page, with only the token, while the site has no page', async () => {
     const res = await createGoHandler({})(
       new Request(
