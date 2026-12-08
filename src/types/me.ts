@@ -463,6 +463,27 @@ export type UpdateEmployerJobBody = Schemas['EmployerUpdateJobBody'];
 export type EmployerJobsListQuery = {
   /** 1–200 (default 200). */
   limit?: number;
+  /** Recruitment agencies only: filter jobs by hiring client company ID. */
+  clientCompanyId?: string;
+};
+
+// ── Recruitment agency client authorizations ─────────────────────────
+export type AgencyClientAccess = Schemas['AgencyClientAccess'];
+export type AgencyClientCandidate = Schemas['AgencyClientCandidate'];
+export type ClientCompanyLogo = Schemas['ClientCompanyLogo'];
+export type RequestAgencyClientsBody = Schemas['RequestAgencyClientsBody'];
+
+export type AgencyClientsListQuery = {
+  status?: 'pending' | 'approved' | 'rejected' | 'revoked';
+  q?: string;
+  /** 1–200. */
+  limit?: number;
+};
+
+export type AgencyClientsSearchQuery = {
+  q: string;
+  /** 1–50. */
+  limit?: number;
 };
 
 // ── Employer job stats ──────────────────────────────────────

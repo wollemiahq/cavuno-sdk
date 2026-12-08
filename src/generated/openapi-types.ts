@@ -583,6 +583,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/boards/{identifier}/client-requests/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer an agency client request
+         * @description The company's contact confirms or declines a recruitment agency's request to post jobs for it, from the link in their confirmation email. Holding the link proves control of the address, so no sign-in is needed. Confirming approves the client; declining rejects it. A request the contact or the board team already decided is returned unchanged.
+         */
+        post: operations["answerBoardClientRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/boards/{identifier}/client-requests/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an agency client request
+         * @description Look up, by the token in its confirmation email, a recruitment agency's request to post jobs for a company, so a frontend can render the page where the company's contact confirms or declines. The token goes in the body to stay out of access logs. Read-only and never cached.
+         */
+        post: operations["previewBoardClientRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/boards/{identifier}/collections/{key}/entries": {
         parameters: {
             query?: never;
@@ -2256,6 +2296,106 @@ export interface paths {
          * @description Withdraw the caller’s pending claim on `:slug`.
          */
         delete: operations["deleteBoardMeCompanyClaim"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/boards/{identifier}/me/companies/{slug}/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List agency client authorizations
+         * @description List client company access records for an approved recruitment agency, optionally filtered by `status` or client name `q`. Never cached.
+         */
+        get: operations["listBoardMeCompanyClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/boards/{identifier}/me/companies/{slug}/clients/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a proposed client company logo
+         * @description Upload a logo image (`multipart/form-data` with a single `file` part: JPEG/PNG/WebP/GIF, ≤2 MB) for a proposed or new client company. Returns a staged `publicUrl` to pass in `newClients[].logoUrl` or `newHiringCompany.logoUrl`. Does not modify the agency logo.
+         */
+        post: operations["createBoardMeCompanyClientsLogo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/boards/{identifier}/me/companies/{slug}/clients/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request access to client companies
+         * @description Request posting authorization for one or more existing board companies and/or propose new client companies. Under `any_client` policy, records are created directly in `approved` status. Under `approved_clients_only`, records start `pending`: with `contactEmail`, that person confirms from an email link (`awaitingContact` is true until they answer, or 7 days pass and the board team decides); without it, `note` is required and the board team decides.
+         */
+        post: operations["createBoardMeCompanyClientsRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/boards/{identifier}/me/companies/{slug}/clients/requests/{accessId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a pending client access request
+         * @description Cancel a pending client access request owned by this approved recruitment agency.
+         */
+        delete: operations["deleteBoardMeCompanyClientsRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/boards/{identifier}/me/companies/{slug}/clients/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search requestable client companies
+         * @description Search board companies an approved recruitment agency can request or post for, annotated with any existing `accessStatus`. Excludes removed/banned companies, other agencies, and self. Never cached.
+         */
+        get: operations["searchBoardMeCompanyClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5095,6 +5235,43 @@ export interface components {
         AddTalentListMemberBody: {
             candidateBoardUserId: string;
         };
+        AgencyClientAccess: {
+            id: string;
+            /** @enum {string} */
+            object: "agency_client_access";
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "revoked";
+            note: string | null;
+            /** @description The person at the client the agency asked to confirm by email, or `null`. */
+            contactEmail: string | null;
+            /** @description True while a `pending` request waits on `contactEmail` to confirm. After 7 days unanswered it goes to the board team and turns false. */
+            awaitingContact: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            client: {
+                id: string;
+                name: string;
+                slug: string;
+                website: string | null;
+                logoUrl: string | null;
+                isClaimed: boolean;
+            };
+        };
+        AgencyClientCandidate: {
+            id: string;
+            /** @enum {string} */
+            object: "agency_client_candidate";
+            name: string;
+            slug: string;
+            website: string | null;
+            logoUrl: string | null;
+            /** @enum {string|null} */
+            accessStatus: "pending" | "approved" | "rejected" | "revoked" | null;
+            /** @description Whether a request for this client may name a `contactEmail` to confirm it. False when the client has no website domain of its own, or the board approves employers by hand; send a `note` for the board instead. */
+            contactCanConfirm: boolean;
+        };
         Alert: {
             /** @description Job-alert preference ID. Also the path key. */
             id: string;
@@ -5146,6 +5323,15 @@ export interface components {
             salaryMax?: number | null;
             salaryCurrency?: string | null;
         };
+        AnswerClientRequestBody: {
+            /** @description The `token` query parameter from the confirmation link (`/employers/client-requests/confirm?token=…`). */
+            token: string;
+            /**
+             * @description `confirm`: the agency recruits for this company, so it may post jobs for it. `decline`: it does not.
+             * @enum {string}
+             */
+            answer: "confirm" | "decline";
+        };
         Application: {
             /** @description Application ID. Also the `:applicationId` path key. */
             id: string;
@@ -5172,6 +5358,10 @@ export interface components {
                 slug: string | null;
                 companySlug: string | null;
                 companyName: string | null;
+                isConfidential: boolean;
+                /** @enum {string} */
+                confidentialDisplayMode: "anonymous" | "via_agency";
+                confidentialAgencyName: string | null;
             } | null;
         };
         ApplyApprovalPlan: {
@@ -5890,6 +6080,36 @@ export interface components {
             slug: string;
             website: string | null;
         };
+        ClientCompanyLogo: {
+            /** @enum {string} */
+            object: "client_company_logo";
+            /** Format: uri */
+            publicUrl: string;
+        };
+        ClientRequestPreview: {
+            /** @enum {string} */
+            object: "client_request_preview";
+            /**
+             * @description Where the request stands. Only `pending` can still be answered; the others were decided by the contact or the board team.
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected" | "revoked";
+            /** @description Whether this contact already answered from the link. */
+            answered: boolean;
+            /** @description The address the confirmation email was sent to. */
+            contactEmail: string;
+            agency: {
+                name: string;
+                website: string | null;
+            };
+            /** @description The company the agency wants to post jobs for. */
+            client: {
+                name: string;
+                slug: string;
+            };
+            /** @description Name of the person at the agency who asked, when they gave one. */
+            requesterName: string | null;
+        };
         CompanyBillingPortalBody: {
             returnPath?: string;
         };
@@ -6047,6 +6267,10 @@ export interface components {
                 slug: string | null;
                 website: string | null;
                 logoUrl: string | null;
+                /** @enum {string} */
+                accountType: "employer" | "recruitment_agency";
+                /** @enum {string|null} */
+                agencyClientPolicy: "approved_clients_only" | "any_client" | null;
             };
         };
         CompanyPublic: {
@@ -6276,6 +6500,10 @@ export interface components {
             companyName: string | null;
             handle: string | null;
             companySlug: string | null;
+            isConfidential: boolean;
+            /** @enum {string} */
+            confidentialDisplayMode: "anonymous" | "via_agency";
+            confidentialAgencyName: string | null;
         };
         ConversationDetail: components["schemas"]["Conversation"] & {
             /** @enum {string} */
@@ -6324,6 +6552,18 @@ export interface components {
             name: string;
             /** @description URL-friendly slug for the company. Auto-generated from `name` when omitted. */
             slug?: string;
+            /**
+             * @description Organization type. Defaults to `employer`. Cannot be combined with `parentCompanyId`.
+             * @enum {string}
+             */
+            accountType?: "employer" | "recruitment_agency";
+            /**
+             * @description Client posting policy for recruitment agencies (`approved_clients_only` or `any_client`).
+             * @enum {string}
+             */
+            agencyClientPolicy?: "approved_clients_only" | "any_client";
+            /** @description Hide this company from the public company directory and public company profile routes. Defaults to `true` for recruitment agencies. */
+            hideFromPublicDirectory?: boolean;
         };
         CreateCompanyMemberInviteBody: {
             /** Format: email */
@@ -6715,6 +6955,10 @@ export interface components {
             facebookUrl: string | null;
             instagramUrl: string | null;
             logoUrl: string | null;
+            /** @enum {string} */
+            accountType: "employer" | "recruitment_agency";
+            /** @enum {string|null} */
+            agencyClientPolicy: "approved_clients_only" | "any_client" | null;
             /** @description Whether company admins may delete this company. Mirrors the board Features toggle `employerCompanyDeletionEnabled`. Absent board config defaults to `true`. When `false`, DELETE returns 403 `company_deletion_disabled` and clients should hide the danger zone. */
             deletionEnabled: boolean;
             /** @description A change to a new website domain that has not taken effect yet. `website` keeps the current value until the domain is proven or the board approves. `null` when nothing is waiting. */
@@ -6814,6 +7058,25 @@ export interface components {
             customFieldValues?: {
                 [key: string]: string | string[] | boolean | number | unknown;
             };
+            /** @description Recruitment agencies only: target client company ID (or `null` when `isConfidential` is `true`). Must be authorized via client access or `any_client` policy. */
+            hiringCompanyId?: string | null;
+            /** @description Recruitment agencies with `any_client` policy only: create or adopt an unclaimed client company inline. */
+            newHiringCompany?: {
+                name: string;
+                website?: string;
+                /**
+                 * Format: uri
+                 * @description Staged logo URL returned by `POST /me/companies/:slug/clients/logo`.
+                 */
+                logoUrl?: string;
+            };
+            /** @description Hide the hiring organization publicly (subject to `features.confidentialPostingPolicy`). */
+            isConfidential?: boolean;
+            /**
+             * @description Public attribution for confidential listings (`via_agency` is only valid for recruitment agencies). Defaults to `anonymous`.
+             * @enum {string}
+             */
+            confidentialDisplayMode?: "anonymous" | "via_agency";
         };
         EmployerJob: components["schemas"]["EmployerJobSummary"] & {
             resolvedCollectionFields: components["schemas"]["ResolvedJobCollectionField"][];
@@ -6860,7 +7123,7 @@ export interface components {
             inOfficePeriod: "per_week" | "per_month" | "per_year" | null;
             /** @description How often the candidate must be in-office, or `null`. */
             inOfficeFrequency: number | null;
-            company: components["schemas"]["JobCompany"];
+            company: components["schemas"]["JobCompany"] & unknown;
             /** @description Physical office locations associated with the job. */
             officeLocations: components["schemas"]["JobOfficeLocation"][];
         };
@@ -6974,6 +7237,26 @@ export interface components {
             createdAt: string;
             /** @description Time at which the job was last updated. ISO 8601 datetime. */
             updatedAt: string;
+            /** @description Public hiring client organization for this job, or `null` for an unlinked confidential posting. */
+            hiringCompany: {
+                id: string;
+                name: string;
+                slug: string;
+                logoUrl: string | null;
+            } | null;
+            /** @description Recruitment agency managing and billing this job, or `null` for a direct employer listing. */
+            managingCompany: {
+                id: string;
+                name: string;
+                slug: string;
+            } | null;
+            /** @description Whether this listing hides the hiring organization on public surfaces. */
+            isConfidential: boolean;
+            /**
+             * @description Public attribution mode when `isConfidential` is `true` (`anonymous` or `via_agency`).
+             * @enum {string}
+             */
+            confidentialDisplayMode: "anonymous" | "via_agency";
             /** @description Board-defined custom-field values for this job, keyed by the field `key`. The definitions (label, type, option keys, required) are published on the public board context at `GET /v1/boards/:identifier` under `customFields.job`. Each value is returned as stored: a string (`short_text` / `long_text` / a `single_select` option key), a string array (`multi_select` option keys), a boolean, or a number. Always an object: `{}` when the job has no custom-field values, never `null` or a missing field. */
             customFieldValues: {
                 [key: string]: string | string[] | boolean | number;
@@ -7129,6 +7412,15 @@ export interface components {
             customFieldValues?: {
                 [key: string]: string | string[] | boolean | number | unknown;
             };
+            /** @description Recruitment agencies only: reassign the hiring client company ID (or `null` when `isConfidential` is `true`). */
+            hiringCompanyId?: string | null;
+            /** @description Toggle confidential masking on this job (subject to `features.confidentialPostingPolicy`). */
+            isConfidential?: boolean;
+            /**
+             * @description Public attribution for confidential listings (`via_agency` is only valid for recruitment agencies).
+             * @enum {string}
+             */
+            confidentialDisplayMode?: "anonymous" | "via_agency";
         };
         /** @description The error envelope returned by every non-2xx response. */
         Error: {
@@ -7303,7 +7595,7 @@ export interface components {
             /** @description The entry's description on this job, up to 2000 characters of plain text. When the default description field is rich text, the entry's `description` returns it escaped as HTML. Omit or send a blank string to use the default description. */
             description?: string;
         };
-        /** @description Embedded company resource for the job, or `null` if no company is attached. */
+        /** @description Embedded recruitment agency managing this job, or `null` for direct employer listings. */
         JobCompany: {
             /** @description Unique identifier for the company. */
             id: string;
@@ -7884,6 +8176,10 @@ export interface components {
             /** @description Post title. */
             title: string;
         };
+        PreviewClientRequestBody: {
+            /** @description The `token` query parameter from the confirmation link (`/employers/client-requests/confirm?token=…`). */
+            token: string;
+        };
         PreviewCompanyMemberInviteBody: {
             /** @description The `token` query parameter from the invite link (`/employers/invites/accept?token=…`). */
             token: string;
@@ -8298,6 +8594,13 @@ export interface components {
                 products: boolean;
                 /** @description Whether the board has at least one published help article. Matches `GET /v1/boards/{identifier}/help/articles` returning a non-empty list, so chrome can decide whether to link to the help center from this context alone. */
                 helpCenter: boolean;
+                /** @description Whether recruitment agencies may sign up on this board (`POST /me/companies` with `accountType: "recruitment_agency"`) and post jobs on behalf of client organizations. */
+                recruitmentAgenciesEnabled: boolean;
+                /**
+                 * @description Who may post confidential listings (hiding the hiring organization from public job surfaces): `off` (disabled), `agencies_only` (approved recruitment agencies only), or `all` (any approved employer or agency).
+                 * @enum {string}
+                 */
+                confidentialPostingPolicy: "off" | "agencies_only" | "all";
             };
             /**
              * @description How the operator charges employers for the candidate directory. `paid_messaging` leaves profiles fully visible and spends a credit on a first cold message; `paid_unlocks_and_messaging` also redacts directory cards and gates the opaque `/p/{id}` profile route behind an unlock credit. `null` means the operator has not chosen explicitly, in which case infer it from the published `talent_access` plans: any plan granting profile unlocks means `paid_unlocks_and_messaging`, otherwise `paid_messaging`. The paywall is inert regardless when the board publishes no talent plan. An anonymous viewer has no entitlement read to derive this from, so it ships here rather than only on `me/talent-access`.
@@ -8740,6 +9043,17 @@ export interface components {
             /** @description Where candidates apply, or `null` if not specified. An HTTPS URL or `mailto:` URI. */
             applicationUrl: string | null;
             isSponsored: boolean;
+            /** @description True when this listing hides the hiring organization publicly (`company` is `null`). */
+            isConfidential: boolean;
+            /**
+             * @description How a confidential listing is attributed publicly: `anonymous` (fully hidden) or `via_agency` (attributed to `confidentialAgencyName`). Always `anonymous` on non-confidential jobs.
+             * @enum {string}
+             */
+            confidentialDisplayMode: "anonymous" | "via_agency";
+            /** @description Managing recruitment agency name when `isConfidential` is `true` and `confidentialDisplayMode` is `via_agency`; `null` otherwise. */
+            confidentialAgencyName: string | null;
+            /** @description Company path segment for the job detail URL (`/companies/:detailCompanySlug/jobs/:slug`). Localized confidential slug when `isConfidential` is `true`, else `company.slug` or `null`. */
+            detailCompanySlug: string | null;
             /** @enum {string} */
             applyAction: "native" | "external_direct" | "gateway_external" | "gateway_native";
             /** @description Hierarchical permit selection authored by the board owner. The three `remoteWorkPermit*` and `remoteWorldwide` fields are read-only derived projections. */
@@ -8783,7 +9097,7 @@ export interface components {
             inOfficePeriod: "per_week" | "per_month" | "per_year" | null;
             /** @description How often the candidate must be in-office over `inOfficePeriod`, or `null` if not specified. */
             inOfficeFrequency: number | null;
-            company: components["schemas"]["JobCompany"];
+            company: components["schemas"]["JobCompany"] & unknown;
             /** @description Physical office locations associated with the job. Each `displayName` is in the board's language (city, region and country, each where a translation exists); `city`, `region` and `country` stay as stored. */
             officeLocations: components["schemas"]["JobOfficeLocation"][];
             /** @description Resolved job categories: same shape as the card; names joined server-side. Show `displayName` and link with `canonicalSlug` (board language); `name` and `slug` stay English. Guaranteed resolvable: every emitted slug resolves via `GET /v1/boards/:identifier/categories/:slug` — consumers never need to re-verify before linking. */
@@ -8959,6 +9273,17 @@ export interface components {
             isFeatured: boolean;
             /** @description True when this listing is a Forager CPC / partner-feed ad persisted on the board. */
             isSponsored: boolean;
+            /** @description True when this listing hides the hiring organization publicly (`company` is `null`). */
+            isConfidential: boolean;
+            /**
+             * @description How a confidential listing is attributed publicly: `anonymous` (fully hidden) or `via_agency` (attributed to `confidentialAgencyName`). Always `anonymous` on non-confidential jobs.
+             * @enum {string}
+             */
+            confidentialDisplayMode: "anonymous" | "via_agency";
+            /** @description Managing recruitment agency name when `isConfidential` is `true` and `confidentialDisplayMode` is `via_agency`; `null` otherwise. */
+            confidentialAgencyName: string | null;
+            /** @description Company path segment for the job detail URL (`/companies/:detailCompanySlug/jobs/:slug`). Localized confidential slug when `isConfidential` is `true`, else `company.slug` or `null`. */
+            detailCompanySlug: string | null;
             /** @description Plain-text card teaser derived from the job description (HTML stripped, first sentence / word-boundary cut). `null` when there is nothing honest to show. Always present — independent of the `?fields=+description` opt-in for the long-form HTML body. Prefer this over requesting `+description` for list/card renders. */
             summary: string | null;
             locationLabel: string | null;
@@ -9434,6 +9759,29 @@ export interface components {
             /** @enum {string} */
             reason: "spam" | "harassment" | "misrepresentation" | "other";
             freeText?: string;
+        };
+        RequestAgencyClientsBody: {
+            /** @description Companies already on the board to request. While a request needs approval, send exactly one client across `clientCompanyIds` and `newClients`. */
+            clientCompanyIds?: string[];
+            /** @description Clients not yet on the board, created or matched by name and website. */
+            newClients?: {
+                /** @description The client company name. */
+                name: string;
+                /** @description The client's website. Matches a company already on the board by domain. A contact cannot confirm a client added this way. */
+                website?: string;
+                /**
+                 * Format: uri
+                 * @description Staged logo URL returned by `POST /me/companies/:slug/clients/logo`.
+                 */
+                logoUrl?: string;
+            }[];
+            /** @description How the agency works with the client, for the board. Required under `approved_clients_only` when `contactEmail` is absent. */
+            note?: string;
+            /**
+             * Format: email
+             * @description Someone at the client, on the client's website domain, who confirms the request from an email link. Confirming approves the client. Refused for a client with no website, a personal email domain, or a client an agency added.
+             */
+            contactEmail?: string;
         };
         RequestEmailChangeBody: {
             /** Format: email */
@@ -12288,6 +12636,114 @@ export interface operations {
             };
             /** @description Public board not found, or the taxonomy slug does not resolve. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    answerBoardClientRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerClientRequestBody"];
+            };
+        };
+        responses: {
+            /** @description The request and where it stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRequestPreview"];
+                };
+            };
+            /** @description Validation failed (`validation_bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Board not found, or no request matches the token on this board (`client_request_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewBoardClientRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewClientRequestBody"];
+            };
+        };
+        responses: {
+            /** @description The request and where it stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRequestPreview"];
+                };
+            };
+            /** @description Validation failed (`validation_bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Board not found, or no request matches the token on this board (`client_request_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17948,6 +18404,407 @@ export interface operations {
             };
         };
     };
+    listBoardMeCompanyClients: {
+        parameters: {
+            query?: {
+                status?: "pending" | "approved" | "rejected" | "revoked";
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agency client access records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        object: "list";
+                        url: string;
+                        hasMore: boolean;
+                        nextCursor: string | null;
+                        data: components["schemas"]["AgencyClientAccess"][];
+                    };
+                };
+            };
+            /** @description Invalid input, or the company is not a recruitment agency (`validation_bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing/invalid/expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Token issued for a different board, or caller is not an approved member (`employer_not_member`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Board, agency company, or access record not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createBoardMeCompanyClientsLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The staged client logo URL. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCompanyLogo"];
+                };
+            };
+            /** @description Missing file part (`validation_bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing/invalid/expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Token issued for a different board, or caller is not an approved member (`employer_not_member`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Board, agency company, or access record not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description File exceeds 2 MB (`media_payload_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported image type (`media_unsupported_type`). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createBoardMeCompanyClientsRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAgencyClientsBody"];
+            };
+        };
+        responses: {
+            /** @description Created or updated client access records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        object: "list";
+                        url: string;
+                        hasMore: boolean;
+                        nextCursor: string | null;
+                        data: components["schemas"]["AgencyClientAccess"][];
+                    };
+                };
+            };
+            /** @description Validation failed (`validation_bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing/invalid/expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Token issued for a different board, or caller is not an approved member (`employer_not_member`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Board, agency company, or access record not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteBoardMeCompanyClientsRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+                slug: string;
+                accessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only pending requests can be cancelled (`validation_bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing/invalid/expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Token issued for a different board, or caller is not an approved member (`employer_not_member`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Board, agency company, or access record not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    searchBoardMeCompanyClients: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching client companies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        object: "list";
+                        url: string;
+                        hasMore: boolean;
+                        nextCursor: string | null;
+                        data: components["schemas"]["AgencyClientCandidate"][];
+                    };
+                };
+            };
+            /** @description Invalid input, or the company is not a recruitment agency (`validation_bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing/invalid/expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Token issued for a different board, or caller is not an approved member (`employer_not_member`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Board, agency company, or access record not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getMyCompanyCustomFieldValues: {
         parameters: {
             query?: never;
@@ -18522,6 +19379,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Recruitment agencies only: filter jobs by hiring client company ID. */
+                clientCompanyId?: string;
             };
             header?: never;
             path: {
