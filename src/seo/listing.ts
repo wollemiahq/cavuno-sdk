@@ -10,7 +10,7 @@
  * words removed — including `` `${count} ${heading} | ${boardName}` ``.
  * Pass a fully composed `title` (and `description`), same ownership.
  */
-import { boardUrl, jobDetailPath } from '../paths';
+import { boardUrl, resolveJobDetailPath } from '../paths';
 
 import type { JsonLdObject } from './job-posting';
 
@@ -63,6 +63,8 @@ export function listingHead(options: ListingHeadOptions) {
 interface JobLink {
   slug: string;
   company: { slug: string } | null;
+  isConfidential?: boolean | null;
+  detailCompanySlug?: string | null;
   /** The job's public URL (`links.public` on a job card), in the board's URL language. */
   links?: { public?: string | null } | null;
 }
@@ -75,15 +77,17 @@ interface JobLink {
  *
  * Empty / single-crumb trails omit `BreadcrumbList` (same min-2 rule as
  * `createBreadcrumbJsonLd` — an empty `itemListElement` is invalid structured
- * data). Job URLs go through `jobDetailPath` — `/jobs/{slug}` is always a
- * listing route, never a job detail; company-less jobs are dropped from the
- * ItemList rather than linked to an invalid path.
+ * data). Job URLs go through `resolveJobDetailPath` — `/jobs/{slug}` is always a
+ * listing route, never a job detail; non-confidential company-less jobs are
+ * dropped from the ItemList rather than linked to an invalid path.
  */
 export function listingJsonLd(options: {
   origin: string;
   /** Breadcrumb trail; the current (last) page omits `path` → no `item` (schema.org). */
   breadcrumbs: Array<{ name: string; path?: string }>;
   jobs?: JobLink[];
+  /** Board language used for localized confidential job URLs when `links.public` is absent. */
+  boardLanguage?: string | null;
 }): JsonLdObject[] {
   const objects: JsonLdObject[] = [];
 
@@ -101,24 +105,24 @@ export function listingJsonLd(options: {
     });
   }
 
-  // Only jobs with a company have a canonical detail URL
-  // (`/companies/{company}/jobs/{job}`). Drop the rest — `/jobs/{slug}` is a
-  // listing filter, not a job (see doctor/checks.ts JOB_DETAIL_LINK_RE).
-  const detailJobs = (options.jobs ?? []).filter(
-    (job): job is JobLink & { company: { slug: string } } =>
-      job.company != null && Boolean(job.company.slug),
-  );
+  // Only jobs with a canonical detail URL (`/companies/{company}/jobs/{job}`
+  // or the localized confidential equivalent) belong in ItemList.
+  const detailUrls = (options.jobs ?? [])
+    .map((job) => {
+      if (job.links?.public) return job.links.public;
+      const path = resolveJobDetailPath(job, options.boardLanguage);
+      return path ? boardUrl(options.origin, path) : null;
+    })
+    .filter((url): url is string => Boolean(url));
 
-  if (detailJobs.length > 0) {
+  if (detailUrls.length > 0) {
     objects.push({
       '@context': 'https://schema.org',
       '@type': 'ItemList',
-      itemListElement: detailJobs.map((job, index) => ({
+      itemListElement: detailUrls.map((url, index) => ({
         '@type': 'ListItem',
         position: index + 1,
-        url:
-          job.links?.public ||
-          boardUrl(options.origin, jobDetailPath(job.company.slug, job.slug)),
+        url,
       })),
     });
   }

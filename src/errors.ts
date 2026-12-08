@@ -182,6 +182,14 @@ export const BOARD_API_ERROR_CODES = [
   'invite_email_mismatch',
   'candidate_role',
   'company_access_removed',
+  // Recruitment agencies & confidential job postings
+  'recruitment_agencies_disabled',
+  'client_access_required',
+  'confidential_posting_disabled',
+  'confidential_posting_agencies_only',
+  'company_posting_banned',
+  'agency_client_access_not_found',
+  'client_request_not_found',
   // Employer recommended talent — a draft job carries no vectors,
   // so it cannot be matched at all. Distinct from `jobs_not_published`.
   'job_not_published',

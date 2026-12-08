@@ -64,6 +64,8 @@ const BOARD = {
     products: false,
     helpCenter: false,
     offline: false,
+    recruitmentAgenciesEnabled: false,
+    confidentialPostingPolicy: 'off',
   },
   analytics: {
     ga4MeasurementId: null,
@@ -160,6 +162,10 @@ const JOB = {
   description: '<p>Build robots.</p>',
   applicationUrl: null,
   isSponsored: false,
+  isConfidential: false,
+  confidentialDisplayMode: 'anonymous',
+  confidentialAgencyName: null,
+  detailCompanySlug: 'acme-robotics',
   applyAction: 'native',
   remotePermits: [{ type: 'country', value: 'DE' }],
   remoteWorldwide: false,
@@ -1472,5 +1478,68 @@ describe('createHelpArticleJsonLd', () => {
       permalink: 'https://acme.example.com/help/articles/how-to-apply',
     });
     expect(ld).not.toHaveProperty('description');
+  });
+});
+
+describe('confidential JobPosting and listing JSON-LD', () => {
+  it('emits literal "confidential" hiringOrganization with no sameAs or logo, even when board has legalName and logoUrl', () => {
+    const ld = createJobPostingJsonLd({
+      job: {
+        ...JOB,
+        companyId: null,
+        company: null,
+        isConfidential: true,
+        confidentialDisplayMode: 'via_agency',
+        confidentialAgencyName: 'JobElephant',
+        detailCompanySlug: 'vertraulich',
+      },
+      board: {
+        ...BOARD,
+        name: 'German Jobs',
+        logoUrl: 'https://assets.example.com/board.png',
+        contact: { ...BOARD.contact, legalName: 'Board Legal GmbH' },
+      },
+      shareUrl:
+        'https://board.example.com/companies/vertraulich/jobs/senior-robotics-engineer',
+    });
+
+    expect(ld).not.toBeNull();
+    expect(ld?.hiringOrganization).toEqual({
+      '@type': 'Organization',
+      name: 'confidential',
+    });
+    expect(ld?.identifier).toEqual({
+      '@type': 'PropertyValue',
+      name: 'confidential',
+      value: JOB.id,
+    });
+  });
+
+  it('keeps confidential jobs in listingJsonLd ItemList using localized detail URL', () => {
+    const objects = listingJsonLd({
+      origin: 'https://board.example.com',
+      breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Jobs' }],
+      boardLanguage: 'de',
+      jobs: [
+        {
+          slug: 'secret-role',
+          company: null,
+          isConfidential: true,
+        },
+      ],
+    });
+
+    const itemList = objects.find((o) => o['@type'] === 'ItemList');
+    expect(itemList).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          url: 'https://board.example.com/companies/vertraulich/jobs/secret-role',
+        },
+      ],
+    });
   });
 });
