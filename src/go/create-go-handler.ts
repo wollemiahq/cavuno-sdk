@@ -16,11 +16,13 @@
  * Response. No Next.js imports (same discipline as the sitemap walker).
  */
 
-import { BOARD_PATHS, jobDetailPath } from '../paths';
+import { BOARD_PATHS, resolveJobDetailPath } from '../paths';
 
 export interface ResolvedJobSlugs {
-  companySlug: string;
+  companySlug?: string | null;
   jobSlug: string;
+  isConfidential?: boolean;
+  boardLanguage?: string | null;
 }
 
 export interface GoRedirectResult {
@@ -106,11 +108,23 @@ export function resolveGoRedirect(
   const query = search.startsWith('?') ? search : search ? `?${search}` : '';
 
   if (role === 'job') {
-    if (id && resolvedJob?.companySlug && resolvedJob.jobSlug) {
-      return {
-        location: jobDetailPath(resolvedJob.companySlug, resolvedJob.jobSlug),
-        status: 302,
-      };
+    if (id && resolvedJob?.jobSlug) {
+      const path = resolveJobDetailPath(
+        {
+          slug: resolvedJob.jobSlug,
+          company: resolvedJob.companySlug
+            ? { slug: resolvedJob.companySlug }
+            : null,
+          isConfidential: resolvedJob.isConfidential,
+        },
+        resolvedJob.boardLanguage,
+      );
+      if (path) {
+        return {
+          location: path,
+          status: 302,
+        };
+      }
     }
     return { location: BOARD_PATHS.jobs, status: 302 };
   }

@@ -3,6 +3,35 @@
 This changelog records changes that affect Board API compatibility, exported
 types, runtime behavior, or supported integration patterns.
 
+## 4.87.0 — 2026-12-08
+
+- Recruitment agencies. When `board.context().features.recruitmentAgenciesEnabled`
+  is `true`, an employer user can create an agency with
+  `board.me.companies.create({ ..., accountType: 'recruitment_agency' })`.
+  An agency posts jobs for its client companies from its own workspace and
+  balance: pass `hiringCompanyId` (or `newHiringCompany` when the agency's
+  `agencyClientPolicy` is `any_client`) to `board.me.companies.jobs.create`,
+  and filter its jobs with `clientCompanyId`.
+- Client access. `board.me.companies.clients` lists, searches, requests and
+  cancels the client companies an agency may post for, and uploads a logo for
+  a new client.
+- Client contact confirmation. `board.clientRequests.preview({ token })` and
+  `board.clientRequests.answer({ token, answer })` render and answer the page a
+  client's contact opens from the confirmation email. No sign-in is needed.
+- Confidential job postings. `board.context().features.confidentialPostingPolicy`
+  is `'off'`, `'agencies_only'` or `'all'`. A confidential job has
+  `isConfidential: true`, `company: null` and a `detailCompanySlug` for its
+  URL. Build links with `resolveJobDetailPath(job, language)` or
+  `links.public`, and show no company profile, logo or card. `@cavuno/board/paths`
+  adds `confidentialCompanySlug()`, `isConfidentialCompanySlug()` and
+  `CONFIDENTIAL_COMPANY_SLUG`; answer `/companies/:companySlug` with a 404 when
+  the slug is a confidential one. JSON-LD, listing structured data, sitemaps
+  and `/go` job redirects handle confidential jobs.
+- New error codes: `recruitment_agencies_disabled`, `client_access_required`,
+  `confidential_posting_disabled`, `confidential_posting_agencies_only`,
+  `company_posting_banned`, `agency_client_access_not_found` and
+  `client_request_not_found`.
+
 ## 4.86.0 — 2026-12-07
 
 - One confirmation page for sign-ups. `BOARD_PATHS.subscribeConfirm`
