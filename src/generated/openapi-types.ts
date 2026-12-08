@@ -3540,12 +3540,12 @@ export interface paths {
         };
         /**
          * List my notification preferences
-         * @description Every notification channel with its subscribed state. Message and application email channels default subscribed when no preference exists; recommendation email is explicit opt-in and defaults unsubscribed. Never cached.
+         * @description Every notification channel with its subscribed state. `reminderEmails` and `jobAlertEmails` are listed only when `include` names them; `jobAlertEmails` also needs the person to have a job alert. Turning `jobAlertEmails` off stops every job alert email and keeps each alert's own settings, so turning it back on restores them. Message, application and reminder email channels default subscribed when no preference exists; recommendation email is explicit opt-in and defaults unsubscribed. Never cached.
          */
         get: operations["listBoardMeNotificationPreferences"];
         /**
          * Update a notification preference
-         * @description Set the subscribed state of a single channel; returns the full updated preference set. When Job recommendations are paused, existing recommendation-email subscribers may opt out but new opt-ins return `candidate_notification_preference_paused`. Never cached.
+         * @description Set the subscribed state of a single channel; returns the full updated preference set, which lists `reminderEmails` and `jobAlertEmails` only when `include` names them. Turning `jobAlertEmails` back on emails a fresh confirmation link to alerts still waiting for one. When Job recommendations are paused, existing recommendation-email subscribers may opt out but new opt-ins return `candidate_notification_preference_paused`. Never cached.
          */
         put: operations["updateBoardMeNotificationPreferences"];
         post?: never;
@@ -8037,7 +8037,7 @@ export interface components {
             /** @enum {string} */
             object: "notification_preference";
             /** @enum {string} */
-            channel: "messageEmails" | "applicationEmails" | "recommendedJobEmails";
+            channel: "messageEmails" | "applicationEmails" | "recommendedJobEmails" | "reminderEmails" | "jobAlertEmails";
             subscribed: boolean;
             waitlisted: boolean;
             updatedAt: number | null;
@@ -10887,7 +10887,7 @@ export interface components {
         UnsubscribeBody: {
             boardUserId: string;
             /** @enum {string} */
-            channel: "messageEmails" | "applicationEmails" | "recommendedJobEmails";
+            channel: "messageEmails" | "applicationEmails" | "recommendedJobEmails" | "reminderEmails";
             token: string;
         };
         UpdateApplicationFactsBody: {
@@ -10975,7 +10975,7 @@ export interface components {
         };
         UpdateNotificationPreferenceBody: {
             /** @enum {string} */
-            channel: "messageEmails" | "applicationEmails" | "recommendedJobEmails";
+            channel: "messageEmails" | "applicationEmails" | "recommendedJobEmails" | "reminderEmails" | "jobAlertEmails";
             subscribed: boolean;
             audienceAttribution?: components["schemas"]["AudienceAttribution"];
         };
@@ -23203,7 +23203,13 @@ export interface operations {
     };
     listBoardMeNotificationPreferences: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Also list these channels, comma-separated (e.g. `reminderEmails,jobAlertEmails`). `reminderEmails` (reminder emails a board sends from its automations) and `jobAlertEmails` (all of the person's job alerts at once, listed only while they have an alert) are listed only when asked for.
+                 * @example reminderEmails,jobAlertEmails
+                 */
+                include?: string;
+            };
             header?: never;
             path: {
                 /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
@@ -23269,7 +23275,13 @@ export interface operations {
     };
     updateBoardMeNotificationPreferences: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Also list these channels, comma-separated (e.g. `reminderEmails,jobAlertEmails`). `reminderEmails` (reminder emails a board sends from its automations) and `jobAlertEmails` (all of the person's job alerts at once, listed only while they have an alert) are listed only when asked for.
+                 * @example reminderEmails,jobAlertEmails
+                 */
+                include?: string;
+            };
             header?: never;
             path: {
                 /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
@@ -23328,6 +23340,15 @@ export interface operations {
             };
             /** @description Board not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Job alerts can't come back on: this address can't receive their confirmation link (`job_alert_email_suppressed`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
