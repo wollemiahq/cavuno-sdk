@@ -56,6 +56,13 @@ export interface CreateBoardClientOptions {
   onRequest?: (req: BoardRequest) => Awaitable<BoardRequest>;
   onResponse?: (res: Response, req: BoardRequest) => Awaitable<void>;
   logger?: Logger;
+  /** Optional default timeout in milliseconds for every request made by this client. */
+  timeoutMs?: number;
+  /**
+   * Coalesce identical in-flight `GET` requests within this client instance.
+   * Opt-in for per-request SSR clients; leave off on module-scoped clients.
+   */
+  dedupeGet?: boolean;
 }
 
 /**
@@ -82,6 +89,8 @@ export function createBoardClient(options: CreateBoardClientOptions) {
     onRequest: options.onRequest,
     onResponse: options.onResponse,
     logger: options.logger,
+    timeoutMs: options.timeoutMs,
+    dedupeGet: options.dedupeGet,
   });
 
   return {
@@ -180,7 +189,12 @@ export function createBoardClient(options: CreateBoardClientOptions) {
 export type BoardSdk = ReturnType<typeof createBoardClient>;
 
 export { BoardClient } from './client';
-export type { BoardRequest, FetchOptions, Logger } from './client';
+export type {
+  BoardRequest,
+  ConditionalFetchResult,
+  FetchOptions,
+  Logger,
+} from './client';
 export {
   BOARD_API_ERROR_CODES,
   BoardApiError,
@@ -209,7 +223,7 @@ export {
 } from './storage';
 export type { Awaitable, CustomStorage, StorageMode } from './storage';
 export { paginate } from './pagination';
-export type { Paginator } from './pagination';
+export type { PaginateOptions, Paginator } from './pagination';
 export { SDK_VERSION } from './version';
 // Message-thread derivations — pure exports on the
 // core entry, next to the `me.conversations` surface they derive from.

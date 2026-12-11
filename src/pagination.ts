@@ -57,21 +57,45 @@ export interface Paginator<P extends PageShape> extends AsyncIterable<
  * const first500 = await paginate(board.companies.list, { limit: 100 })
  *   .toArray({ limit: 500 });
  */
+export type PaginateOptions = FetchOptions & {
+  /** Optional upper bound on pages fetched before stopping iteration. */
+  maxPages?: number;
+};
+
 export function paginate<
   Q extends Record<string, unknown>,
   P extends PageShape,
 >(
   listFn: (query?: Q, options?: FetchOptions) => Promise<P>,
   query?: Q,
-  options?: FetchOptions,
+  options?: PaginateOptions,
 ): Paginator<P> {
+  const { maxPages, ...restOptions } = options ?? {};
+  const fetchOptions: FetchOptions | undefined =
+    options === undefined
+      ? undefined
+      : maxPages === undefined
+        ? options
+        : Object.keys(restOptions).length > 0
+          ? restOptions
+          : undefined;
+  const pageCap =
+    maxPages === undefined || maxPages === Number.POSITIVE_INFINITY
+      ? undefined
+      : Number.isFinite(maxPages)
+        ? Math.max(0, Math.floor(maxPages))
+        : 0;
+
   async function* pages(): AsyncGenerator<P, void, undefined> {
     let current: Record<string, unknown> | undefined = query;
+    let fetched = 0;
     for (;;) {
+      if (pageCap !== undefined && fetched >= pageCap) return;
       // The future release query is the caller's query + the echoed cursor, minus
       // `offset` (which would win over the cursor). Cast: Q is the caller's
       // query type and always admits `cursor` on cursor-paginated methods.
-      const page = await listFn(current as Q | undefined, options);
+      const page = await listFn(current as Q | undefined, fetchOptions);
+      fetched += 1;
       yield page;
       if (!page.hasMore || page.nextCursor === null) return;
       const { offset: _offset, ...rest } = current ?? {};
