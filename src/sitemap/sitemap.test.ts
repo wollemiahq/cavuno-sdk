@@ -159,6 +159,9 @@ interface StubOverrides {
     impressum: boolean;
   }>;
   language?: string;
+  jobLocationScope?: { countries: string[]; subdivisions: string[] };
+  jobLandingConsolidation?: { places: Record<string, string | null> };
+  places?: unknown[];
   jobs?: unknown[];
   companies?: unknown[];
   markets?: unknown[];
@@ -226,8 +229,13 @@ function stubBoard(overrides: StubOverrides = {}): BoardSdk {
   const board = {
     context: async () => ({
       language: overrides.language ?? 'en',
+      jobLocationScope: overrides.jobLocationScope,
+      jobLandingConsolidation: overrides.jobLandingConsolidation,
       features,
     }),
+    taxonomy: {
+      places: { list: async () => envelope(overrides.places ?? []) },
+    },
     jobs: {
       list:
         overrides.jobsList ?? (async () => singlePage(overrides.jobs ?? [])),
@@ -468,6 +476,73 @@ describe('jobs taxonomy buckets', () => {
 });
 
 describe('jobs-locations bucket', () => {
+  it('uses scoped inventory including synthetic places and only lists canonical pages once', async () => {
+    const city = { countryCode: 'DE', jobCount: 5 };
+    const board = stubBoard({
+      language: 'de',
+      jobLocationScope: {
+        countries: ['DE', 'AT', 'US'],
+        subdivisions: ['US-CA'],
+      },
+      jobLandingConsolidation: {
+        places: { bayern: 'muenchen', deutschland: null },
+      },
+      places: [
+        { ...city, slug: 'munich', canonicalSlug: 'muenchen' },
+        { ...city, slug: 'muenchen' },
+        { ...city, slug: 'bavaria', canonicalSlug: 'bayern' },
+        { ...city, slug: 'germany', canonicalSlug: 'deutschland' },
+        { ...city, slug: 'kiel', jobCount: 4 },
+        { ...city, slug: null, canonicalSlug: null },
+        { ...city, slug: 'paris', countryCode: 'FR' },
+        {
+          id: 'synthetic-country:AT',
+          slug: 'austria',
+          countryCode: 'AT',
+          jobCount: 7,
+        },
+        {
+          id: 'synthetic-subdivision:US-CA',
+          slug: 'california',
+          countryCode: 'US',
+          regionCode: 'US-CA',
+          jobCount: 5,
+        },
+      ],
+    });
+    const salaries = vi.spyOn(board.salaries.locations, 'list');
+    const places = vi.spyOn(board.taxonomy.places, 'list');
+    expect(await buildBucketUrls(board, ORIGIN, 'jobs-locations')).toEqual([
+      `${ORIGIN}/jobs/locations/austria`,
+      `${ORIGIN}/jobs/locations/california`,
+      `${ORIGIN}/jobs/locations/muenchen`,
+    ]);
+    expect(places).toHaveBeenCalledWith();
+    expect(salaries).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [4, 0, false],
+    [5, 0, true],
+    [2, 2, false],
+    [2, 3, true],
+  ] as const)(
+    'checks Remote separately from place scope with %i visible and %i gated jobs',
+    async (count, gatedCount, indexed) => {
+      const board = stubBoard({
+        jobLocationScope: { countries: ['DE'], subdivisions: [] },
+        places: [{ slug: 'remote', countryCode: 'DE', jobCount: 12 }],
+        jobsList: async (query) => {
+          expect(query?.remoteOption).toEqual(['remote']);
+          return { ...envelope([{}], { count }), gatedCount };
+        },
+      });
+      expect(await buildBucketUrls(board, ORIGIN, 'jobs-locations')).toEqual(
+        indexed ? [`${ORIGIN}/jobs/locations/remote`] : [],
+      );
+    },
+  );
+
   it('sources place slugs from the salary-location index, floored and sorted, passing the board language', async () => {
     let seenQuery: unknown;
     const board = stubBoard({ language: 'de', salaryLocations: [] });
