@@ -159,4 +159,30 @@ describe('paginate', () => {
       'https://api.cavuno.com/v1/boards/acme-jobs/jobs?limit=1&cursor=cur_2',
     );
   });
+
+  it('stops after maxPages when provided without forwarding maxPages to fetch options', async () => {
+    const { fn, calls } = fakeList([
+      page([1], 'c1'),
+      page([2], 'c2'),
+      page([3], null),
+    ]);
+
+    const items: number[] = [];
+    for await (const item of paginate(fn, undefined, { maxPages: 2 })) {
+      items.push(item);
+    }
+
+    expect(items).toEqual([1, 2]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.options).toBeUndefined();
+
+    // maxPages: 0 or NaN fetches 0 pages.
+    const zero = fakeList([page([1], null)]);
+    const zeroItems: number[] = [];
+    for await (const item of paginate(zero.fn, undefined, { maxPages: 0 })) {
+      zeroItems.push(item);
+    }
+    expect(zeroItems).toEqual([]);
+    expect(zero.calls).toHaveLength(0);
+  });
 });

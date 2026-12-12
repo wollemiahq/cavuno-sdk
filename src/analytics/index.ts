@@ -30,6 +30,7 @@ export {
 export {
   WELL_KNOWN_COLLECT_EVENTS_PATH,
   matchAnalyticsWellKnown,
+  type AnalyticsWellKnownExecutionContext,
 } from './well-known';
 
 const GLOBAL_NAME = 'CavunoAnalytics';
