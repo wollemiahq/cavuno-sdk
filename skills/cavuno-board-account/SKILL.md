@@ -87,6 +87,8 @@ Built-in keys map to the methods below: `name` → `displayName` and `headline`,
 
 `custom` entries are scalar profile fields (`updateCustomFields`) and `collection` entries are collection fields (`updateObjectReferences`); both carry their public `definition` inline. Render only definitions with `editableByOwner: true` as inputs. The layout lists public fields only; private owner-editable fields come from `retrieveCustomFields` and `retrieveObjectReferences` below. A collection definition with `required: true` needs at least one selection while shown.
 
+`board.me.profile.retrieve()` and `board.me.profile.update()` return `profileComplete` (`boolean`) and `missingRequiredFields` (`Array<{ kind: 'builtin' | 'custom' | 'collection'; key: string }>`, ordered to match `forms.talent`). Profiles stay hidden from the talent directory and non-owner profile views until `profileComplete` is `true`, even when `profileVisibility` is `'public'` or `'logged_in_only'`; when `profileVisibility !== 'hidden'` and `!profileComplete`, prompt the candidate with the missing fields so they know what is needed to go live.
+
 ## Custom fields and collection selections
 
 Scalar custom-field updates are additive. Render controls from the returned definitions, preserve their value types, and send only owner-editable keys. Omitted keys remain unchanged.
@@ -277,15 +279,20 @@ if (data.length === 0 && (skills.data.length === 0 || resume.parseStatus !== 'pa
 
 ## Notification preferences
 
-Authenticated settings expose `messageEmails`, `applicationEmails`, and
-`recommendedJobEmails`. The first two default subscribed when no stored
-preference exists; recommendation email is explicit opt-in and defaults
+Authenticated settings expose `messageEmails`, `applicationEmails`,
+`reminderEmails` (a board's reminder emails), and `recommendedJobEmails`.
+The first three default subscribed when no stored preference exists; recommendation email is explicit opt-in and defaults
 unsubscribed. Each preference includes additive `waitlisted`. Updating
 one channel returns the full set. A subscribe at the Email subscribers
 cap waitlists instead of failing.
 
+`reminderEmails` is listed only when you ask for it, so add the Reminders
+row by passing `include`:
+
 ```ts snippet
-const preferences = await board.me.notificationPreferences.retrieve();
+const preferences = await board.me.notificationPreferences.retrieve({
+  query: { include: 'reminderEmails' },
+});
 await board.me.notificationPreferences.update({
   channel: 'messageEmails',
   subscribed: false,

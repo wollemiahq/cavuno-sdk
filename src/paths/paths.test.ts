@@ -13,6 +13,7 @@ import {
   goAlertsConfirmPath,
   goAlertsManagePath,
   goJobPath,
+  isJobLocationInScope,
   jobDetailPath,
   jobsCategoryPath,
   jobsLocationCategoryPath,
@@ -27,6 +28,27 @@ import {
   talentLocationPath,
   talentProfilePath,
 } from './index';
+
+describe('job location discovery', () => {
+  const scope = { countries: ['CA', 'US'], subdivisions: ['US-CA'] };
+
+  it('restricts only the selected country’s subdivisions', () => {
+    expect(isJobLocationInScope(scope, { countryCode: 'CA' })).toBe(true);
+    expect(isJobLocationInScope(scope, { countryCode: 'US' })).toBe(false);
+    expect(
+      isJobLocationInScope(scope, { countryCode: 'US', regionCode: 'US-CA' }),
+    ).toBe(true);
+    expect(
+      isJobLocationInScope(scope, { countryCode: 'US', regionCode: 'US-TX' }),
+    ).toBe(false);
+    expect(isJobLocationInScope(scope, { countryCode: 'GB' })).toBe(false);
+  });
+
+  it('requires known ancestry only for boards with confirmed coverage', () => {
+    expect(isJobLocationInScope(undefined, {})).toBe(true);
+    expect(isJobLocationInScope(scope, {})).toBe(false);
+  });
+});
 
 /**
  * These assertions pin the canonical URL structure — the hosted board's
