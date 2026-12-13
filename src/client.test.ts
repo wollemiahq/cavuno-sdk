@@ -462,3 +462,104 @@ describe('response parsing and errors', () => {
     await expect(makeClient().fetch('/jobs')).rejects.toBe(boom);
   });
 });
+
+describe('efficiency and conditional fetch helpers', () => {
+  it('reads auth token and password grant in parallel and skips overridden keys', async () => {
+    stubFetch();
+    const getItem = vi.fn(async () => null);
+    const client = makeClient({
+      storage: {
+        getItem,
+        setItem: vi.fn(),
+        removeItem: vi.fn(),
+      },
+    });
+
+    await client.fetch('/jobs', {
+      headers: {
+        Authorization: 'Bearer override-token',
+        'X-Board-Access': 'override-grant',
+      },
+    });
+    expect(getItem).not.toHaveBeenCalled();
+  });
+
+  it('fetchConditional handles 304 Not Modified without throwing', async () => {
+    stubFetch(
+      () =>
+        new Response(null, {
+          status: 304,
+          headers: { ETag: '"etag-1"' },
+        }),
+    );
+    const result = await makeClient().fetchConditional<{ ok: boolean }>(
+      '/jobs',
+      { headers: { 'If-None-Match': '"etag-1"' } },
+    );
+    expect(result.notModified).toBe(true);
+    expect(result.status).toBe(304);
+    expect(result.data).toBeUndefined();
+    expect(result.etag).toBe('"etag-1"');
+    expect(result.headers.get('etag')).toBe('"etag-1"');
+
+    stubFetch(() => jsonResponse({ ok: true }, 200));
+    const ok = await makeClient().fetchConditional<{ ok: boolean }>('/jobs');
+    expect(ok.notModified).toBe(false);
+    expect(ok.status).toBe(200);
+    expect(ok.data).toEqual({ ok: true });
+  });
+
+  it('coalesces identical in-flight GETs when dedupeGet is enabled and isolates distinct headers/timeouts', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const spy = vi.fn(async (_url: string, init?: RequestInit) => {
+      await gate;
+      const token = new Headers(init?.headers).get('x-email-preferences-token');
+      return jsonResponse({ token });
+    });
+    vi.stubGlobal('fetch', spy);
+
+    const client = makeClient({ dedupeGet: true });
+    const p1 = client.fetch('/email-preferences', {
+      headers: { 'x-email-preferences-token': 'user-a' },
+    });
+    const p2 = client.fetch('/email-preferences', {
+      headers: { 'x-email-preferences-token': 'user-a' },
+    });
+    const p3 = client.fetch('/email-preferences', {
+      headers: { 'x-email-preferences-token': 'user-b' },
+    });
+    const p4 = client.fetch('/email-preferences', {
+      headers: { 'x-email-preferences-token': 'user-a' },
+      timeoutMs: 5000,
+    });
+    release();
+    expect(await Promise.all([p1, p2, p3, p4])).toEqual([
+      { token: 'user-a' },
+      { token: 'user-a' },
+      { token: 'user-b' },
+      { token: 'user-a' },
+    ]);
+    // p1+p2 coalesced; p3 (different token header) and p4 (different timeoutMs) ran separately.
+    expect(spy).toHaveBeenCalledTimes(3);
+  });
+
+  it('aborts slow fetches when timeoutMs elapses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(init.signal?.reason ?? new Error('aborted'));
+            });
+          }),
+      ),
+    );
+    await expect(
+      makeClient().fetch('/jobs', { timeoutMs: 25 }),
+    ).rejects.toThrow(/timed out after 25ms/);
+  });
+});

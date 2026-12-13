@@ -19,6 +19,129 @@ export const WELL_KNOWN_COLLECT_EVENTS_PATH =
   '/.well-known/cavuno/collect/v0/events';
 
 const PROXY_COLLECT_TIMEOUT_MS = 10_000;
+const ANALYTICS_SCRIPT_TIMEOUT_MS = 5_000;
+const ANALYTICS_SCRIPT_CONTENT_TYPE = 'text/javascript; charset=utf-8';
+const ANALYTICS_SCRIPT_CACHE_CONTROL =
+  'public, max-age=3600, stale-while-revalidate=86400';
+const JAVASCRIPT_CONTENT_TYPE =
+  /^\s*(?:text|application)\/(?:x-)?(?:java|ecma)script\b/i;
+
+export interface AnalyticsWellKnownExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+type DefaultCacheStorage = CacheStorage & { readonly default?: Cache };
+
+function defaultScriptCache(): Cache | undefined {
+  try {
+    return (globalThis as { caches?: DefaultCacheStorage }).caches?.default;
+  } catch {
+    return undefined;
+  }
+}
+
+async function serveAnalyticsScript(
+  request: Request,
+  ctx?: AnalyticsWellKnownExecutionContext,
+): Promise<Response> {
+  const cacheKey = new Request(DEFAULT_SCRIPT_URL, { method: 'GET' });
+  const cache = defaultScriptCache();
+
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        if (request.method === 'HEAD') {
+          void hit.body?.cancel().catch(() => undefined);
+          return new Response(null, {
+            status: hit.status,
+            headers: hit.headers,
+          });
+        }
+        return hit;
+      }
+    } catch {
+      // Cache outage falls through to upstream fetch.
+    }
+  }
+
+  const controller = new AbortController();
+  const outerSignal = request.signal;
+  const onOuterAbort = () => {
+    controller.abort(outerSignal?.reason);
+  };
+  if (outerSignal?.aborted) {
+    onOuterAbort();
+  } else {
+    outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+  }
+  const timer = outerSignal?.aborted
+    ? undefined
+    : setTimeout(() => {
+        const err = new Error(
+          `Analytics script fetch timed out after ${ANALYTICS_SCRIPT_TIMEOUT_MS}ms`,
+        );
+        err.name = 'TimeoutError';
+        controller.abort(err);
+      }, ANALYTICS_SCRIPT_TIMEOUT_MS);
+
+  try {
+    const upstream = await fetch(DEFAULT_SCRIPT_URL, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    const contentType = upstream.headers.get('Content-Type') ?? '';
+    if (upstream.status !== 200 || !JAVASCRIPT_CONTENT_TYPE.test(contentType)) {
+      await upstream.body?.cancel().catch(() => undefined);
+      return Response.redirect(DEFAULT_SCRIPT_URL, 302);
+    }
+
+    const headers = new Headers();
+    headers.set('Content-Type', ANALYTICS_SCRIPT_CONTENT_TYPE);
+    headers.set('Cache-Control', ANALYTICS_SCRIPT_CACHE_CONTROL);
+    headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    headers.set('X-Content-Type-Options', 'nosniff');
+    for (const name of ['ETag', 'Last-Modified']) {
+      const value = upstream.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+
+    const script = new Response(upstream.body, { status: 200, headers });
+    if (request.method === 'HEAD') {
+      if (cache) {
+        try {
+          const write = cache.put(cacheKey, script).catch(() => undefined);
+          if (ctx) ctx.waitUntil(write);
+          else await write;
+        } catch {
+          await script.body?.cancel().catch(() => undefined);
+        }
+      } else {
+        await script.body?.cancel().catch(() => undefined);
+      }
+      return new Response(null, { status: 200, headers });
+    }
+
+    if (cache) {
+      try {
+        const write = cache
+          .put(cacheKey, script.clone())
+          .catch(() => undefined);
+        if (ctx) ctx.waitUntil(write);
+        else await write;
+      } catch {
+        // Cache write failure must never discard an already-fetched script.
+      }
+    }
+    return script;
+  } catch {
+    return Response.redirect(DEFAULT_SCRIPT_URL, 302);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    outerSignal?.removeEventListener('abort', onOuterAbort);
+  }
+}
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -171,6 +294,7 @@ async function proxyCollect(
  */
 export async function matchAnalyticsWellKnown(
   request: Request,
+  ctx?: AnalyticsWellKnownExecutionContext,
 ): Promise<Response | null> {
   const path = stripTrailingSlash(new URL(request.url).pathname);
 
@@ -178,7 +302,7 @@ export async function matchAnalyticsWellKnown(
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response(null, { status: 405 });
     }
-    return Response.redirect(DEFAULT_SCRIPT_URL, 302);
+    return serveAnalyticsScript(request, ctx);
   }
 
   if (path === WELL_KNOWN_COLLECT_PATH) {

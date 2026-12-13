@@ -49,10 +49,12 @@ import {
   companyMarketPath,
   companyPath,
   companySalaryPath,
+  isJobLocationInScope,
   jobsCategoryPath,
   jobsLocationPath,
   jobsSkillPath,
   resolveJobDetailPath,
+  resolveJobLandingPage,
   salaryLocationPath,
   salarySkillPath,
   salaryTitlePath,
@@ -399,10 +401,43 @@ async function jobsLocations(
   board: BoardSdk,
   origin: string,
 ): Promise<string[]> {
-  // The v1 job card omits place slugs and `taxonomy.places.list` is an
-  // autocomplete (top ~10), so the salary-location index is the available
-  // complete source of board job-location slugs (placeSlug + jobCount).
-  const { language } = await board.context();
+  const { language, jobLocationScope, jobLandingConsolidation } =
+    await board.context();
+  if (jobLocationScope) {
+    // Without `q`, places is the unpaginated directory, including synthetic
+    // places and board-language slugs. Remote is a separate job filter.
+    const [places, remote] = await Promise.all([
+      board.taxonomy.places.list(),
+      board.jobs.list({
+        remoteOption: ['remote'],
+        limit: MIN_JOBS_PER_INDEXED_PAGE,
+      }),
+    ]);
+    const slugs = new Set<string>();
+    for (const place of places.data) {
+      const placeSlug = place.canonicalSlug ?? place.slug;
+      if (!placeSlug || ['remote', 'hybrid', 'on-site'].includes(placeSlug))
+        continue;
+      if (
+        place.jobCount < MIN_JOBS_PER_INDEXED_PAGE ||
+        !isJobLocationInScope(jobLocationScope, place)
+      )
+        continue;
+      const resolved = resolveJobLandingPage(
+        { placeSlug },
+        jobLandingConsolidation,
+      );
+      if (resolved.placeSlug === placeSlug) slugs.add(placeSlug);
+    }
+    const remoteTotal =
+      (remote.count ?? remote.data.length) + (remote.gatedCount ?? 0);
+    if (remoteTotal >= MIN_JOBS_PER_INDEXED_PAGE) slugs.add('remote');
+    return [...slugs]
+      .sort()
+      .map((slug) => `${origin}${jobsLocationPath(slug)}`);
+  }
+
+  // Preserve the salary index for contexts that predate location scope.
   const { data } = await board.salaries.locations.list({ locale: language });
   return data
     .filter(
