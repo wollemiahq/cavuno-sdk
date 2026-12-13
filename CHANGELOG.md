@@ -3,6 +3,20 @@
 This changelog records changes that affect Board API compatibility, exported
 types, runtime behavior, or supported integration patterns.
 
+## 4.88.0 — 2026-12-12
+
+- `board.context()` can now return `jobLocationScope`. Use `isJobLocationInScope`
+  from `@cavuno/board/paths` to decide which job locations to link to and
+  index. When the field is absent, all locations remain in scope. Search and
+  job eligibility are unchanged.
+- On scoped boards, the fallback job location sitemap uses job inventory and
+  counts Remote separately, including jobs behind a paywall.
+- Candidate profiles expose `profileComplete` and `missingRequiredFields` so
+  forms can show which required fields still need values.
+- `fetchConditional` returns response headers and the ETag and handles
+  `304 Not Modified` without throwing. The analytics script handler serves
+  JavaScript directly and redirects to the upstream script if fetching fails.
+
 ## 4.87.0 — 2026-12-08
 
 - Recruitment agencies. When `board.context().features.recruitmentAgenciesEnabled`

@@ -433,6 +433,22 @@ export const BOARD_PATHS = {
   assistantConsent: '/authorize',
 } as const;
 
+/** Check a geographic landing page, never a job's applicant eligibility. */
+export function isJobLocationInScope(
+  scope: import('../types/board').PublicBoard['jobLocationScope'],
+  place: { countryCode?: string | null; regionCode?: string | null },
+): boolean {
+  if (!scope) return true;
+  const country = place.countryCode?.toUpperCase();
+  if (!country || !scope.countries.includes(country)) return false;
+  if (!scope.subdivisions.some((code) => code.startsWith(`${country}-`)))
+    return true;
+  const region = place.regionCode?.toUpperCase();
+  if (!region) return false;
+  const code = region.includes('-') ? region : `${country}-${region}`;
+  return code.startsWith(`${country}-`) && scope.subdivisions.includes(code);
+}
+
 /**
  * A board's consolidation map for place job landing pages. Each key in
  * `places` is a place slug as it appears in public URLs. Its value is the
