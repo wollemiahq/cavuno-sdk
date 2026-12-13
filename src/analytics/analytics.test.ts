@@ -363,14 +363,88 @@ describe('matchAnalyticsWellKnown', () => {
     vi.unstubAllGlobals();
   });
 
-  it('redirects GET analytics.js to the central script URL', async () => {
+  it('proxies and caches GET/HEAD analytics.js when upstream serves JavaScript', async () => {
+    const cachePut = vi.fn().mockResolvedValue(undefined);
+    const cacheMatch = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('caches', { default: { match: cacheMatch, put: cachePut } });
+    fetchMock.mockResolvedValueOnce(
+      new Response('console.log("analytics");', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/javascript; charset=utf-8',
+          ETag: '"v1"',
+        },
+      }),
+    );
+
     const response = await matchAnalyticsWellKnown(
       new Request('https://board.example/.well-known/cavuno/analytics.js'),
     );
     expect(response).not.toBeNull();
-    expect(response!.status).toBe(302);
-    expect(response!.headers.get('Location')).toBe(DEFAULT_SCRIPT_URL);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(response!.status).toBe(200);
+    expect(await response!.text()).toBe('console.log("analytics");');
+    expect(response!.headers.get('Content-Type')).toBe(
+      'text/javascript; charset=utf-8',
+    );
+    expect(response!.headers.get('Cache-Control')).toBe(
+      'public, max-age=3600, stale-while-revalidate=86400',
+    );
+    expect(response!.headers.get('ETag')).toBe('"v1"');
+    expect(cachePut).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
+
+    // Cache hit serves immediately without fetching upstream.
+    cacheMatch.mockResolvedValueOnce(
+      new Response('console.log("cached");', {
+        status: 200,
+        headers: { 'Content-Type': 'text/javascript; charset=utf-8' },
+      }),
+    );
+    const hit = await matchAnalyticsWellKnown(
+      new Request('https://board.example/.well-known/cavuno/analytics.js', {
+        method: 'HEAD',
+      }),
+    );
+    expect(hit!.status).toBe(200);
+    expect(await hit!.text()).toBe('');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to 302 redirect when upstream analytics.js fails or returns non-JS', async () => {
+    const nonJs = await matchAnalyticsWellKnown(
+      new Request('https://board.example/.well-known/cavuno/analytics.js'),
+    );
+    expect(nonJs).not.toBeNull();
+    expect(nonJs!.status).toBe(302);
+    expect(nonJs!.headers.get('Location')).toBe(DEFAULT_SCRIPT_URL);
+
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    const failed = await matchAnalyticsWellKnown(
+      new Request('https://board.example/.well-known/cavuno/analytics.js'),
+    );
+    expect(failed!.status).toBe(302);
+    expect(failed!.headers.get('Location')).toBe(DEFAULT_SCRIPT_URL);
+
+    // Synchronous cache.put throw still serves the 200 script instead of 302.
+    vi.stubGlobal('caches', {
+      default: {
+        match: vi.fn().mockResolvedValue(undefined),
+        put: vi.fn(() => {
+          throw new Error('cache put unavailable');
+        }),
+      },
+    });
+    fetchMock.mockResolvedValueOnce(
+      new Response('console.log("ok");', {
+        status: 200,
+        headers: { 'Content-Type': 'application/x-javascript' },
+      }),
+    );
+    const res = await matchAnalyticsWellKnown(
+      new Request('https://board.example/.well-known/cavuno/analytics.js'),
+    );
+    expect(res!.status).toBe(200);
+    expect(await res!.text()).toBe('console.log("ok");');
   });
 
   it('returns null for unrelated well-known paths', async () => {
