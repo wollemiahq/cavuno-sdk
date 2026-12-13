@@ -26,13 +26,15 @@ export interface Logger {
 }
 
 /**
- * Per-call options on every SDK method. Everything besides `body` and
- * `query` is passed through to `fetch` untouched, so framework caching
+ * Per-call options on every SDK method. Everything besides `body`, `query`,
+ * and `timeoutMs` is passed through to `fetch` untouched, so framework caching
  * (`next: { tags }`, `cf: {...}`, `cache:`) rides for free.
  */
 export type FetchOptions = Omit<RequestInit, 'body'> & {
   body?: unknown;
   query?: Record<string, unknown>;
+  /** Optional per-request timeout in milliseconds. Overrides `BoardClientOptions.timeoutMs`. */
+  timeoutMs?: number;
 };
 
 export interface BoardClientOptions {
@@ -44,7 +46,31 @@ export interface BoardClientOptions {
   onRequest?: (req: BoardRequest) => Awaitable<BoardRequest>;
   onResponse?: (res: Response, req: BoardRequest) => Awaitable<void>;
   logger?: Logger;
+  /** Optional default timeout in milliseconds for every request made by this client. */
+  timeoutMs?: number;
+  /**
+   * Coalesce identical in-flight `GET` requests within this client instance.
+   * Opt-in for per-request SSR clients; do not enable on a module-scoped
+   * client shared across concurrent requests in edge runtimes.
+   */
+  dedupeGet?: boolean;
 }
+
+export type ConditionalFetchResult<T> =
+  | {
+      notModified: true;
+      status: 304;
+      data: undefined;
+      etag: string | null;
+      headers: Headers;
+    }
+  | {
+      notModified: false;
+      status: number;
+      data: T;
+      etag: string | null;
+      headers: Headers;
+    };
 
 function isRawBody(body: unknown): boolean {
   return (
@@ -107,6 +133,7 @@ export class BoardClient {
   readonly storage: CustomStorage;
   private readonly basePath: string;
   private readonly options: BoardClientOptions;
+  private readonly inFlightGet = new Map<string, Promise<unknown>>();
 
   constructor(options: BoardClientOptions) {
     this.options = options;
@@ -115,16 +142,21 @@ export class BoardClient {
     this.basePath = `${baseUrl}/v1/boards/${encodeURIComponent(options.board)}`;
   }
 
-  /**
-   * The full request pipeline. Public and first-class: custom endpoints
-   * work without an SDK release, and still get the board-identifier
-   * base path, default headers, bearer token, and both hooks.
-   *
-   * @example
-   * const stats = await board.client.fetch<MyShape>('/custom/stats');
-   */
-  async fetch<T>(path: string, init: FetchOptions = {}): Promise<T> {
-    const { body, query, headers: callHeaders, ...passthrough } = init;
+  private async prepareRequest(
+    path: string,
+    init: FetchOptions,
+  ): Promise<{
+    method: string;
+    req: BoardRequest;
+    effectiveTimeoutMs: number | undefined;
+  }> {
+    const {
+      body,
+      query,
+      headers: callHeaders,
+      timeoutMs,
+      ...passthrough
+    } = init;
     const method = (init.method ?? 'GET').toUpperCase();
 
     let url = `${this.basePath}${path}`;
@@ -150,15 +182,26 @@ export class BoardClient {
     )) {
       headers.set(key, value);
     }
-    const token = await this.storage.getItem(ACCESS_TOKEN_KEY);
+    const overrideHeaders = callHeaders
+      ? new Headers(callHeaders as HeadersInit)
+      : null;
+    // Skip storage reads when per-call headers already override them, and
+    // read both keys in parallel when storage is async.
+    const [token, grant] = await Promise.all([
+      overrideHeaders?.has('authorization')
+        ? null
+        : this.storage.getItem(ACCESS_TOKEN_KEY),
+      overrideHeaders?.has('x-board-access')
+        ? null
+        : this.storage.getItem(BOARD_ACCESS_GRANT_KEY),
+    ]);
     if (token !== null) headers.set('authorization', `Bearer ${token}`);
     // The board-password grant rides as `X-Board-Access` on every read once
     // `password.verify()` has stored it; a per-call header (the SSR pattern)
     // overrides it.
-    const grant = await this.storage.getItem(BOARD_ACCESS_GRANT_KEY);
     if (grant !== null) headers.set('x-board-access', grant);
-    if (callHeaders) {
-      new Headers(callHeaders as HeadersInit).forEach((value, key) => {
+    if (overrideHeaders) {
+      overrideHeaders.forEach((value, key) => {
         headers.set(key, value);
       });
     }
@@ -182,9 +225,56 @@ export class BoardClient {
     };
     if (this.options.onRequest) req = await this.options.onRequest(req);
 
+    const effectiveTimeoutMs = timeoutMs ?? this.options.timeoutMs;
+    return { method, req, effectiveTimeoutMs };
+  }
+
+  private async executeRaw(
+    method: string,
+    req: BoardRequest,
+    effectiveTimeoutMs: number | undefined,
+  ): Promise<Response> {
     const logUrl = redactUrlForLog(req.url);
     this.options.logger?.debug(`${method} ${logUrl}`);
-    const res = await globalThis.fetch(req.url, req.init);
+
+    let res: Response;
+    if (
+      effectiveTimeoutMs !== undefined &&
+      Number.isFinite(effectiveTimeoutMs) &&
+      effectiveTimeoutMs > 0
+    ) {
+      const controller = new AbortController();
+      const outerSignal = req.init.signal;
+      const onOuterAbort = () => {
+        controller.abort(outerSignal?.reason);
+      };
+      if (outerSignal?.aborted) {
+        onOuterAbort();
+      } else {
+        outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+      }
+      const timer = outerSignal?.aborted
+        ? undefined
+        : setTimeout(() => {
+            const err = new Error(
+              `Request timed out after ${effectiveTimeoutMs}ms`,
+            );
+            err.name = 'TimeoutError';
+            controller.abort(err);
+          }, effectiveTimeoutMs);
+      try {
+        res = await globalThis.fetch(req.url, {
+          ...req.init,
+          signal: controller.signal,
+        });
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+        outerSignal?.removeEventListener('abort', onOuterAbort);
+      }
+    } else {
+      res = await globalThis.fetch(req.url, req.init);
+    }
+
     this.options.logger?.debug(`${res.status} ${method} ${logUrl}`);
 
     // The hook gets a clone so it may read the body (the natural use on
@@ -192,9 +282,14 @@ export class BoardClient {
     if (this.options.onResponse)
       await this.options.onResponse(res.clone(), req);
 
-    if (res.status === 204) return undefined as T;
-    if (res.ok) return (await res.json()) as T;
+    return res;
+  }
 
+  private async toApiError(
+    res: Response,
+    method: string,
+    url: string,
+  ): Promise<BoardApiError> {
     let rawText = '';
     try {
       rawText = await res.text();
@@ -237,8 +332,118 @@ export class BoardClient {
             raw: parsed,
           });
     this.options.logger?.error(
-      `${error.status} ${error.code} ${method} ${logUrl}`,
+      `${error.status} ${error.code} ${method} ${redactUrlForLog(url)}`,
     );
-    throw error;
+    return error;
+  }
+
+  private getDedupeKey(
+    method: string,
+    req: BoardRequest,
+    effectiveTimeoutMs: number | undefined,
+  ): string | null {
+    const finalMethod = (req.init.method ?? method).toUpperCase();
+    if (!this.options.dedupeGet || finalMethod !== 'GET' || req.init.signal) {
+      return null;
+    }
+    const headers =
+      req.init.headers instanceof Headers
+        ? req.init.headers
+        : new Headers(req.init.headers);
+    if (
+      headers.has('if-none-match') ||
+      headers.has('if-modified-since') ||
+      headers.has('cache-control') ||
+      headers.has('pragma')
+    ) {
+      return null;
+    }
+    const serializedHeaders = [...headers.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${k}:${v}`)
+      .join('\0');
+    return `${req.url}\0${effectiveTimeoutMs ?? ''}\0${serializedHeaders}`;
+  }
+
+  /**
+   * Conditional-GET aware variant of `fetch()`. Handles `304 Not Modified`
+   * cleanly without throwing `BoardApiError`, and surfaces the response `ETag`
+   * and `headers` for callers using `If-None-Match` / `If-Modified-Since`.
+   */
+  async fetchConditional<T>(
+    path: string,
+    init: FetchOptions = {},
+  ): Promise<ConditionalFetchResult<T>> {
+    const { method, req, effectiveTimeoutMs } = await this.prepareRequest(
+      path,
+      init,
+    );
+    const res = await this.executeRaw(method, req, effectiveTimeoutMs);
+    const etag = res.headers.get('etag');
+    if (res.status === 304) {
+      return {
+        notModified: true,
+        status: 304,
+        data: undefined,
+        etag,
+        headers: res.headers,
+      };
+    }
+    if (res.status === 204) {
+      return {
+        notModified: false,
+        status: 204,
+        data: undefined as T,
+        etag,
+        headers: res.headers,
+      };
+    }
+    if (res.ok) {
+      return {
+        notModified: false,
+        status: res.status,
+        data: (await res.json()) as T,
+        etag,
+        headers: res.headers,
+      };
+    }
+    throw await this.toApiError(res, method, req.url);
+  }
+
+  /**
+   * The full request pipeline. Public and first-class: custom endpoints
+   * work without an SDK release, and still get the board-identifier
+   * base path, default headers, bearer token, and both hooks.
+   *
+   * @example
+   * const stats = await board.client.fetch<MyShape>('/custom/stats');
+   */
+  async fetch<T>(path: string, init: FetchOptions = {}): Promise<T> {
+    const { method, req, effectiveTimeoutMs } = await this.prepareRequest(
+      path,
+      init,
+    );
+    const dedupeKey = this.getDedupeKey(method, req, effectiveTimeoutMs);
+    if (dedupeKey !== null) {
+      const existing = this.inFlightGet.get(dedupeKey);
+      if (existing) return existing as Promise<T>;
+    }
+
+    const run = async (): Promise<T> => {
+      const res = await this.executeRaw(method, req, effectiveTimeoutMs);
+      if (res.status === 204) return undefined as T;
+      if (res.ok) return (await res.json()) as T;
+      throw await this.toApiError(res, method, req.url);
+    };
+
+    if (dedupeKey === null) return run();
+
+    const promise = run().finally(() => {
+      if (this.inFlightGet.get(dedupeKey) === promise) {
+        this.inFlightGet.delete(dedupeKey);
+      }
+    });
+    this.inFlightGet.set(dedupeKey, promise);
+    return promise;
   }
 }
