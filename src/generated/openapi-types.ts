@@ -13616,6 +13616,8 @@ export interface operations {
                  * @example 50
                  */
                 radius?: number;
+                /** @description Pass `true` to list only employer postings backed by a payment. Omit to include all postings. */
+                paidOnly?: "true";
                 /** @description Opt-in capability tokens. `apply-gateway-v1` includes Sponsored jobs (`isSponsored: true`), which are left out for callers that do not send it; counts and pagination cover only the jobs returned. Same effect as the `x-cavuno-board-capabilities` header, but the response stays shared-cacheable under its own URL (the header form is never cached). Repeat the param or comma-separate for several tokens; unknown tokens are ignored. */
                 capabilities?: string[];
             };
@@ -15023,6 +15025,8 @@ export interface operations {
                 skill?: string;
                 /** @description Sparse fieldset (Medusa-style `+field`): opt into non-default card fields. Only `+description` is supported: it adds the long-form `description` (HTML) each slim card omits by default. Used by the RSS feed. */
                 fields?: string;
+                /** @description Pass `true` to list only employer postings backed by a payment. Omit to include all postings. */
+                paidOnly?: "true";
                 /** @description Opt-in capability tokens. `apply-gateway-v1` includes Sponsored jobs (`isSponsored: true`), which are left out for callers that do not send it; counts and pagination cover only the jobs returned. Same effect as the `x-cavuno-board-capabilities` header, but the response stays shared-cacheable under its own URL (the header form is never cached). Repeat the param or comma-separate for several tokens; unknown tokens are ignored. */
                 capabilities?: string[];
             };
