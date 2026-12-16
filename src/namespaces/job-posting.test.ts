@@ -93,6 +93,23 @@ describe('board.jobPosting', () => {
     expect(returned).toEqual(result);
   });
 
+  it('uploadFieldFile() sends the field key and binary file together and returns the public URL', async () => {
+    const result = {
+      object: 'job_field_file',
+      publicUrl: 'https://x/api/storage/k1',
+    };
+    const spy = stubFetch(result);
+    const file = new Blob(['brief'], { type: 'application/pdf' });
+    const returned = await board().jobPosting.uploadFieldFile('brief', file);
+    expect(url(spy)).toBe(`${BASE}/job-postings/field-files`);
+    expect(init(spy).method).toBe('POST');
+    const body = init(spy).body as FormData;
+    expect(body.get('fieldKey')).toBe('brief');
+    expect(await (body.get('file') as Blob).text()).toBe('brief');
+    expect(new Headers(init(spy).headers).has('content-type')).toBe(false);
+    expect(returned).toEqual(result);
+  });
+
   it('uploadLogo() POSTs the file as multipart form-data (no JSON content-type)', async () => {
     const result = {
       object: 'job_posting_logo',

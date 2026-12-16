@@ -42,6 +42,36 @@ describe('resolveCustomFieldDisplay', () => {
     },
   ];
 
+  it('keeps file URLs and ordered gallery images distinct from text and select labels', () => {
+    const media: CustomFieldDefinition[] = [
+      { key: 'brief', label: 'Brief', type: 'file', required: false },
+      {
+        key: 'photos',
+        label: 'Photos',
+        type: 'image_gallery',
+        required: false,
+      },
+    ];
+    const brief = 'https://example.com/Job%20brief.pdf';
+    const photos = ['https://example.com/b.jpg', 'https://example.com/a.jpg'];
+    expect(resolveCustomFieldDisplay('en', media, { brief, photos })).toEqual([
+      {
+        key: 'brief',
+        label: 'Brief',
+        kind: 'file',
+        url: brief,
+        filename: 'Job brief.pdf',
+      },
+      { key: 'photos', label: 'Photos', kind: 'image_gallery', urls: photos },
+    ]);
+    expect(
+      resolveCustomFieldDisplay('en', media, {
+        brief: 'javascript:alert(1)',
+        photos: ['/relative.jpg'],
+      }),
+    ).toEqual([]);
+  });
+
   it('iterates definitions in order, resolving option keys to current labels', () => {
     const entries = resolveCustomFieldDisplay('en', defs, {
       stack: 'ts',
