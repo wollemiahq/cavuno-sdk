@@ -2,6 +2,7 @@ import type { BoardClient, FetchOptions } from '../client';
 import type { ListEnvelope } from '../types/common';
 import type {
   CreateJobPostingInput,
+  JobFieldFileResult,
   JobPostingBillingOptions,
   JobPostingBillingVerification,
   JobPostingCheckoutStatus,
@@ -60,6 +61,22 @@ export function jobPostingNamespace(client: BoardClient) {
         `/job-postings/checkout/${encodeURIComponent(sessionId)}`,
         options,
       );
+    },
+
+    /**
+     * Upload one public job field file. In `submission.customFieldValues`,
+     * set the field to `publicUrl` for `file`, or append it to the ordered
+     * URL array for `image_gallery` (up to the field's `max`, default 10).
+     */
+    uploadFieldFile(fieldKey: string, file: Blob, options?: FetchOptions) {
+      const form = new FormData();
+      form.append('fieldKey', fieldKey);
+      form.append('file', file);
+      return client.fetch<JobFieldFileResult>('/job-postings/field-files', {
+        ...options,
+        method: 'POST',
+        body: form,
+      });
     },
 
     /**

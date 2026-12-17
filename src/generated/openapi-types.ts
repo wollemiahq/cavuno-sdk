@@ -1329,6 +1329,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/boards/{identifier}/job-postings/field-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a public job field file
+         * @description Upload one file for a public `file` or `image_gallery` job field. Store the returned `publicUrl` in `submission.customFieldValues[fieldKey]` for a file, or append it to the ordered URL array for a gallery. The board password is required on password-protected boards.
+         */
+        post: operations["createBoardJobPostingsFieldFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/boards/{identifier}/job-postings/logo": {
         parameters: {
             query?: never;
@@ -2268,7 +2288,7 @@ export interface paths {
         put?: never;
         /**
          * Open the company's Stripe billing portal
-         * @description Mint a Stripe Customer Portal session for the company. Job-posting and talent-access subscriptions share one Stripe customer, so this is the single manage-billing surface. Optional `returnPath` is resolved against the caller’s registered board origin.
+         * @description Mint a Stripe Customer Portal session for the company. When purchases are returned, pass a purchaseId in a new request to open a different portal. Optional `returnPath` is resolved against the caller’s registered board origin.
          */
         post: operations["createBoardMeCompanyBillingPortal"];
         delete?: never;
@@ -6123,12 +6143,21 @@ export interface components {
             requesterName: string | null;
         };
         CompanyBillingPortalBody: {
+            /** @description An opaque purchaseId from a previous portal response. Omit to open the default portal. */
+            purchaseId?: string;
             returnPath?: string;
         };
         CompanyBillingPortalSession: {
             /** @enum {string} */
             object: "portal_session";
             url: string;
+            /** @description When the buyer has multiple Stripe Customers, one recurring purchase per portal, newest first. */
+            purchases?: {
+                purchaseId: string;
+                planName: string;
+                /** Format: date-time */
+                purchasedAt: string;
+            }[];
         };
         CompanyCategorySalary: {
             /** @enum {string} */
@@ -6679,6 +6708,7 @@ export interface components {
                 }[];
                 /** @enum {string} */
                 remoteSponsorship?: "yes" | "no" | "unknown";
+                /** @description Values keyed by `customFields.job` field key. For `file`, send one absolute URL; for `image_gallery`, send an ordered array of absolute URLs up to the field’s `max` (default 10). Upload each file via `POST /job-postings/field-files` to obtain its `publicUrl`. */
                 customFieldValues?: {
                     [key: string]: string | string[] | boolean | number;
                 };
@@ -6755,17 +6785,17 @@ export interface components {
             /** @description Optional guidance displayed beside the field. */
             helpText?: string;
             /**
-             * @description Field type, which dictates the value: `short_text`/`long_text` → plain string; `rich_text` → sanitized basic HTML; `single_select` → one option key; `multi_select` → array of option keys; `boolean` → boolean; `number` → number.
+             * @description Field type, which dictates the value: `short_text`/`long_text` → plain string; `rich_text` → sanitized basic HTML; `single_select` → one option key; `multi_select` → array of option keys; `boolean` → boolean; `number` → number; `image_gallery` → ordered array of absolute image URLs; `file` → one absolute URL. Gallery and file fields are public only and do not support AI fill. Use `publicUrl` values returned by `POST /v1/boards/{identifier}/job-postings/field-files` for this field key.
              * @enum {string}
              */
-            type: "short_text" | "long_text" | "rich_text" | "single_select" | "multi_select" | "boolean" | "number";
+            type: "short_text" | "long_text" | "rich_text" | "single_select" | "multi_select" | "boolean" | "number" | "image_gallery" | "file";
             /** @description Present only for `single_select`/`multi_select`. A stored value is one (or, for multi, several) of these option `key`s — never a label. */
             options?: components["schemas"]["CustomFieldOption"][];
             /** @description When true, the value cannot be cleared or left empty on a write (rejected with `custom_field_required`). */
             required: boolean;
             /** @description Inclusive minimum for `number` fields, when set. */
             min?: number;
-            /** @description Inclusive maximum for `number` fields, when set. */
+            /** @description Inclusive maximum for `number` fields, when set. For `image_gallery`, the maximum number of images (integer 1–10, default 10). */
             max?: number;
             /**
              * @description Who sees the field. `public` (or absent): the job page, employers, search and the Board API. `private`: only the board team, in the dashboard and this Operator API. Board API (`/v1/boards/...`) responses never include private fields or their values. Omitted on an existing field keeps its current visibility.
@@ -7066,7 +7096,7 @@ export interface components {
             collectionOverrides?: components["schemas"]["JobCollectionOverride"][];
             /** @description The job title. */
             title: string;
-            /** @description Board-defined custom-field values, keyed by the field `key` (definitions, including type, option keys and whether the field is required, are published on the public board context at `GET /v1/boards/:identifier` under `customFields.job`). Writes are **additive**: on `PATCH` a key you send is set/overwritten and a key you omit is preserved; on `POST` this initializes the bag. Send a key with an intentional-empty value (`null`, `""`, or `[]`) to **clear** it; `false` and `0` are kept as real values. Values must match the field type and `single_select`/`multi_select` must use defined option **keys** (not labels). A required field left empty, a wrong-typed value or an undefined option is rejected with `400 jobs_constraint_violation`. On `POST`, the required-field check runs only when this property is present (an empty object counts as present); a request that omits it is not rejected for a custom field it did not send. Unknown keys are ignored. */
+            /** @description Board-defined custom-field values, keyed by the field `key` (definitions, including type, option keys and whether the field is required, are published on the public board context at `GET /v1/boards/:identifier` under `customFields.job`). Writes are **additive**: on `PATCH` a key you send is set/overwritten and a key you omit is preserved; on `POST` this initializes the bag. Send a key with an intentional-empty value (`null`, `""`, or `[]`) to **clear** it; `false` and `0` are kept as real values. Send one absolute URL for `file` and an ordered array of absolute URLs up to `max` (default 10) for `image_gallery`. Values must match the field type and `single_select`/`multi_select` must use defined option **keys** (not labels). A required field left empty, a wrong-typed value or an undefined option is rejected with `400 jobs_constraint_violation`. On `POST`, the required-field check runs only when this property is present (an empty object counts as present); a request that omits it is not rejected for a custom field it did not send. Unknown keys are ignored. */
             customFieldValues?: {
                 [key: string]: string | string[] | boolean | number | unknown;
             };
@@ -7269,7 +7299,7 @@ export interface components {
              * @enum {string}
              */
             confidentialDisplayMode: "anonymous" | "via_agency";
-            /** @description Board-defined custom-field values for this job, keyed by the field `key`. The definitions (label, type, option keys, required) are published on the public board context at `GET /v1/boards/:identifier` under `customFields.job`. Each value is returned as stored: a string (`short_text` / `long_text` / a `single_select` option key), a string array (`multi_select` option keys), a boolean, or a number. Always an object: `{}` when the job has no custom-field values, never `null` or a missing field. */
+            /** @description Board-defined custom-field values for this job, keyed by the field `key`. The definitions (label, type, option keys, required) are published on the public board context at `GET /v1/boards/:identifier` under `customFields.job`. Each value is returned as stored: a string (text, a `single_select` option key or an absolute `file` URL), a string array (`multi_select` option keys or ordered absolute `image_gallery` URLs), a boolean, or a number. Always an object: `{}` when the job has no custom-field values, never `null` or a missing field. */
             customFieldValues: {
                 [key: string]: string | string[] | boolean | number;
             };
@@ -7420,7 +7450,7 @@ export interface components {
             collectionOverrides?: components["schemas"]["JobCollectionOverride"][];
             /** @description The job title. */
             title?: string;
-            /** @description Board-defined custom-field values, keyed by the field `key` (definitions, including type, option keys and whether the field is required, are published on the public board context at `GET /v1/boards/:identifier` under `customFields.job`). Writes are **additive**: on `PATCH` a key you send is set/overwritten and a key you omit is preserved; on `POST` this initializes the bag. Send a key with an intentional-empty value (`null`, `""`, or `[]`) to **clear** it; `false` and `0` are kept as real values. Values must match the field type and `single_select`/`multi_select` must use defined option **keys** (not labels). A required field left empty, a wrong-typed value or an undefined option is rejected with `400 jobs_constraint_violation`. On `POST`, the required-field check runs only when this property is present (an empty object counts as present); a request that omits it is not rejected for a custom field it did not send. Unknown keys are ignored. */
+            /** @description Board-defined custom-field values, keyed by the field `key` (definitions, including type, option keys and whether the field is required, are published on the public board context at `GET /v1/boards/:identifier` under `customFields.job`). Writes are **additive**: on `PATCH` a key you send is set/overwritten and a key you omit is preserved; on `POST` this initializes the bag. Send a key with an intentional-empty value (`null`, `""`, or `[]`) to **clear** it; `false` and `0` are kept as real values. Send one absolute URL for `file` and an ordered array of absolute URLs up to `max` (default 10) for `image_gallery`. Values must match the field type and `single_select`/`multi_select` must use defined option **keys** (not labels). A required field left empty, a wrong-typed value or an undefined option is rejected with `400 jobs_constraint_violation`. On `POST`, the required-field check runs only when this property is present (an empty object counts as present); a request that omits it is not rejected for a custom field it did not send. Unknown keys are ignored. */
             customFieldValues?: {
                 [key: string]: string | string[] | boolean | number | unknown;
             };
@@ -7620,6 +7650,12 @@ export interface components {
             /** @description Company website URL, or `null` if no website is set. */
             website: string | null;
         } | null;
+        JobFieldFile: {
+            /** @enum {string} */
+            object: "job_field_file";
+            /** Format: uri */
+            publicUrl: string;
+        };
         JobOfficeLocation: {
             /** @description ISO 3166-1 alpha-2 country code, or `null` if the location was not resolved. */
             countryCode: string | null;
@@ -9150,7 +9186,7 @@ export interface components {
                 /** @description Slug the place's location page lives at: in the board's language where that language has unique place slugs, otherwise (and for a place with no translation) the English `slug`. Link breadcrumbs to `/jobs/locations/:canonicalSlug`; the location page at the English `slug` can redirect on a translated board. Also accepted by the jobs `location` filter. */
                 canonicalSlug: string;
             }[];
-            /** @description Opaque, display-only custom-field values, keyed by each field's `key`. Values are the option `key`(s) for select fields, or the raw boolean/number/text otherwise. Resolve labels via the board's `customFields.job` definitions (see `GET /v1/boards/:identifier`). `{}` when the board defines no custom fields. Supports exact-value custom-field filters in job search. */
+            /** @description Opaque, display-only custom-field values, keyed by each field's `key`. Values are option `key`(s) for select fields, an absolute URL for `file`, an ordered array of absolute URLs for `image_gallery`, or raw boolean/number/text otherwise. Resolve labels via the board's `customFields.job` definitions (see `GET /v1/boards/:identifier`). `{}` when the board defines no custom fields. Supports exact-value custom-field filters in job search. */
             customFieldValues: {
                 [key: string]: string | string[] | boolean | number;
             };
@@ -13616,6 +13652,8 @@ export interface operations {
                  * @example 50
                  */
                 radius?: number;
+                /** @description Pass `true` to list only employer postings backed by a payment. Omit to include all postings. */
+                paidOnly?: "true";
                 /** @description Opt-in capability tokens. `apply-gateway-v1` includes Sponsored jobs (`isSponsored: true`), which are left out for callers that do not send it; counts and pagination cover only the jobs returned. Same effect as the `x-cavuno-board-capabilities` header, but the response stays shared-cacheable under its own URL (the header form is never cached). Repeat the param or comma-separate for several tokens; unknown tokens are ignored. */
                 capabilities?: string[];
             };
@@ -14756,6 +14794,86 @@ export interface operations {
             };
         };
     };
+    createBoardJobPostingsFieldFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description Key from `customFields.job`. */
+                    fieldKey: string;
+                    /**
+                     * Format: binary
+                     * @description The file or gallery image to upload.
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The stored file and its public URL. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobFieldFile"];
+                };
+            };
+            /** @description Missing file or invalid field key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Public board not found, or the board is private. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description File exceeds the upload limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported file type. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Per-IP throttle exceeded. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     createBoardJobPostingsLogo: {
         parameters: {
             query?: never;
@@ -15023,6 +15141,8 @@ export interface operations {
                 skill?: string;
                 /** @description Sparse fieldset (Medusa-style `+field`): opt into non-default card fields. Only `+description` is supported: it adds the long-form `description` (HTML) each slim card omits by default. Used by the RSS feed. */
                 fields?: string;
+                /** @description Pass `true` to list only employer postings backed by a payment. Omit to include all postings. */
+                paidOnly?: "true";
                 /** @description Opt-in capability tokens. `apply-gateway-v1` includes Sponsored jobs (`isSponsored: true`), which are left out for callers that do not send it; counts and pagination cover only the jobs returned. Same effect as the `x-cavuno-board-capabilities` header, but the response stays shared-cacheable under its own URL (the header form is never cached). Repeat the param or comma-separate for several tokens; unknown tokens are ignored. */
                 capabilities?: string[];
             };
