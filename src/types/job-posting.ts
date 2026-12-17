@@ -26,6 +26,9 @@ export type JobPostingCheckoutStatus = Schemas['JobPostingCheckoutStatus'];
  */
 export type JobPostingLogoResult = Schemas['JobPostingLogo'];
 
+/** A public URL for a job's file or image gallery custom field. */
+export type JobFieldFileResult = Schemas['JobFieldFile'];
+
 // ── Billing-helper results (the wizard's billing step) ──────────────────────
 
 export type JobPostingBillingVerification =
