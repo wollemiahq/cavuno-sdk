@@ -667,6 +667,7 @@ export type {
 } from './types/job-alerts';
 export type {
   CreateJobPostingInput,
+  JobFieldFileResult,
   JobPostingBillingOptions,
   JobPostingBillingVerification,
   JobPostingCheckoutStatus,

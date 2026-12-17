@@ -81,6 +81,8 @@ export type JobCardListEnvelope = ListEnvelope<PublicJobCard> & {
 export type JobCardSearchEnvelope = SearchEnvelope<PublicJobCard>;
 
 export type JobsListQuery = {
+  /** Only employer postings backed by a payment. */
+  paidOnly?: 'true';
   cursor?: string;
   /** 1–100. */
   limit?: number;
