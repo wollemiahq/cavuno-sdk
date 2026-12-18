@@ -3,6 +3,10 @@
 This changelog records changes that affect Board API compatibility, exported
 types, runtime behavior, or supported integration patterns.
 
+## 4.89.0 — 2026-12-15
+
+- Filter embedded job listings by payment per posting.
+
 ## 4.88.0 — 2026-12-12
 
 - `board.context()` can now return `jobLocationScope`. Use `isJobLocationInScope`
