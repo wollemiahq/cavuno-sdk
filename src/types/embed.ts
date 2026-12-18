@@ -11,6 +11,8 @@ import type {
 } from './jobs';
 
 export type EmbedJobsQuery = {
+  /** Only employer postings backed by a payment. */
+  paidOnly?: 'true';
   /** Free-text search query, up to 200 characters. */
   q?: string;
   cursor?: string;

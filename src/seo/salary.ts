@@ -31,7 +31,10 @@ import type { JsonLdObject } from './job-posting';
 
 export type { NumberNotation };
 
+const CURRENCY_FORMATTER_CACHE_MAX = 256;
 const currencyFormatterCache = new Map<string, Intl.NumberFormat | null>();
+const SALARY_STAT_RANGE_CACHE_MAX = 512;
+const salaryStatRangeCache = new Map<string, string | null>();
 
 /**
  * Compact only where it shortens — same magnitude rule as
@@ -76,6 +79,9 @@ function getCurrencyFormatter(
     formatter = new Intl.NumberFormat(language, options);
   } catch {
     formatter = null;
+  }
+  if (currencyFormatterCache.size >= CURRENCY_FORMATTER_CACHE_MAX) {
+    currencyFormatterCache.clear();
   }
   currencyFormatterCache.set(key, formatter);
   return formatter;
@@ -156,7 +162,18 @@ export function formatSalaryStatRange(
   const high = Math.max(min, max);
   // Fixed salary (min === max): single amount, not ICU's ~approximate form.
   if (low === high) return formatter.format(low);
-  return formatNumberRange(formatter, low, high);
+  if (typeof formatter.formatRange !== 'function') {
+    return formatNumberRange(formatter, low, high);
+  }
+  const rangeKey = `${normalized}:${currencyCode}:${resolved}:${low}:${high}`;
+  const cachedRange = salaryStatRangeCache.get(rangeKey);
+  if (cachedRange !== undefined) return cachedRange;
+  const formatted = formatNumberRange(formatter, low, high);
+  if (salaryStatRangeCache.size >= SALARY_STAT_RANGE_CACHE_MAX) {
+    salaryStatRangeCache.clear();
+  }
+  salaryStatRangeCache.set(rangeKey, formatted);
+  return formatted;
 }
 
 /** The canonical seniority ladder order the hosted salary pages sort by. */
