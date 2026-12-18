@@ -3,6 +3,7 @@ import { toSearchParams } from './query';
 import {
   ACCESS_TOKEN_KEY,
   BOARD_ACCESS_GRANT_KEY,
+  isNoStore,
   type Awaitable,
   type CustomStorage,
 } from './storage';
@@ -133,11 +134,15 @@ export class BoardClient {
   readonly storage: CustomStorage;
   private readonly basePath: string;
   private readonly options: BoardClientOptions;
+  private readonly globalHeaderEntries: readonly [string, string][];
+  private readonly statelessStorage: boolean;
   private readonly inFlightGet = new Map<string, Promise<unknown>>();
 
   constructor(options: BoardClientOptions) {
     this.options = options;
     this.storage = options.storage;
+    this.globalHeaderEntries = Object.entries(options.globalHeaders ?? {});
+    this.statelessStorage = isNoStore(options.storage);
     const baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.basePath = `${baseUrl}/v1/boards/${encodeURIComponent(options.board)}`;
   }
@@ -160,9 +165,10 @@ export class BoardClient {
     const method = (init.method ?? 'GET').toUpperCase();
 
     let url = `${this.basePath}${path}`;
-    const params = toSearchParams(query);
-    const search = params.toString();
-    if (search) url += `?${search}`;
+    if (query) {
+      const search = toSearchParams(query).toString();
+      if (search) url += `?${search}`;
+    }
 
     const jsonBody = body !== undefined && !isRawBody(body);
     const serializedBody =
@@ -177,29 +183,30 @@ export class BoardClient {
     // (spreading a Headers instance silently yields {}).
     const headers = new Headers({ accept: 'application/json' });
     if (jsonBody) headers.set('content-type', 'application/json');
-    for (const [key, value] of Object.entries(
-      this.options.globalHeaders ?? {},
-    )) {
+    for (const [key, value] of this.globalHeaderEntries) {
       headers.set(key, value);
     }
     const overrideHeaders = callHeaders
       ? new Headers(callHeaders as HeadersInit)
       : null;
-    // Skip storage reads when per-call headers already override them, and
-    // read both keys in parallel when storage is async.
-    const [token, grant] = await Promise.all([
-      overrideHeaders?.has('authorization')
-        ? null
-        : this.storage.getItem(ACCESS_TOKEN_KEY),
-      overrideHeaders?.has('x-board-access')
-        ? null
-        : this.storage.getItem(BOARD_ACCESS_GRANT_KEY),
-    ]);
-    if (token !== null) headers.set('authorization', `Bearer ${token}`);
-    // The board-password grant rides as `X-Board-Access` on every read once
-    // `password.verify()` has stored it; a per-call header (the SSR pattern)
-    // overrides it.
-    if (grant !== null) headers.set('x-board-access', grant);
+    // Skip storage reads for stateless server clients (`NOSTORE`) and when
+    // per-call headers already override them; otherwise read both keys in
+    // parallel.
+    if (!this.statelessStorage) {
+      const [token, grant] = await Promise.all([
+        overrideHeaders?.has('authorization')
+          ? null
+          : this.storage.getItem(ACCESS_TOKEN_KEY),
+        overrideHeaders?.has('x-board-access')
+          ? null
+          : this.storage.getItem(BOARD_ACCESS_GRANT_KEY),
+      ]);
+      if (token !== null) headers.set('authorization', `Bearer ${token}`);
+      // The board-password grant rides as `X-Board-Access` on every read once
+      // `password.verify()` has stored it; a per-call header (the SSR pattern)
+      // overrides it.
+      if (grant !== null) headers.set('x-board-access', grant);
+    }
     if (overrideHeaders) {
       overrideHeaders.forEach((value, key) => {
         headers.set(key, value);
@@ -234,8 +241,9 @@ export class BoardClient {
     req: BoardRequest,
     effectiveTimeoutMs: number | undefined,
   ): Promise<Response> {
-    const logUrl = redactUrlForLog(req.url);
-    this.options.logger?.debug(`${method} ${logUrl}`);
+    const logger = this.options.logger;
+    const logUrl = logger ? redactUrlForLog(req.url) : '';
+    logger?.debug(`${method} ${logUrl}`);
 
     let res: Response;
     if (
@@ -275,7 +283,7 @@ export class BoardClient {
       res = await globalThis.fetch(req.url, req.init);
     }
 
-    this.options.logger?.debug(`${res.status} ${method} ${logUrl}`);
+    logger?.debug(`${res.status} ${method} ${logUrl}`);
 
     // The hook gets a clone so it may read the body (the natural use on
     // error statuses) without starving the client's own parse below.

@@ -3,6 +3,26 @@
 This changelog records changes that affect Board API compatibility, exported
 types, runtime behavior, or supported integration patterns.
 
+## 4.90.0 — 2026-12-18
+
+- Public photo gallery and document custom fields on job postings.
+  `board.jobPosting.uploadFieldFile(fieldKey, file)` uploads one file to
+  `POST /v1/boards/{identifier}/job-postings/field-files` and returns
+  `JobFieldFileResult`. `resolveCustomFieldDisplay()` now emits `file` and
+  `image_gallery` display entries for validated HTTP(S) media URLs.
+- `robotsBody()` now disallows parameterized auth URLs (`/auth/*?`,
+  `/*/auth/*?`) and single-use auth endpoints (`/auth/reset-password`,
+  `/auth/magic-link`, `/auth/verify-email`, `/auth/oauth-complete`) while
+  keeping bare sign-in and sign-up routes crawlable.
+- Reduced CPU and allocation overhead across hot-path formatters and SSR
+  helpers: bounded caches for locale normalization, salary range formatting,
+  relative dates, distance formatting, country options, and word segmentation,
+  plus faster worldwide-remote JSON-LD pruning and `BoardClient.fetch`.
+
+## 4.89.0 — 2026-12-15
+
+- Filter embedded job listings by payment per posting.
+
 ## 4.88.0 — 2026-12-12
 
 - `board.context()` can now return `jobLocationScope`. Use `isJobLocationInScope`

@@ -108,6 +108,16 @@ export function robotsBody(input: {
     // data and request them on the board's own host, where nothing is served
     // under `/v1/`. Keep them out of the crawl instead of collecting 404s.
     'Disallow: /v1/',
+    // Parameterized auth URLs (such as `?returnTo=` links on job/listing cards)
+    // and single-use auth flow endpoints waste crawl budget without adding
+    // indexable pages, while bare `/auth/sign-in` and `/auth/sign-up` remain
+    // crawlable.
+    'Disallow: /auth/*?',
+    'Disallow: /*/auth/*?',
+    'Disallow: /auth/reset-password',
+    'Disallow: /auth/magic-link',
+    'Disallow: /auth/verify-email',
+    'Disallow: /auth/oauth-complete',
     ...baseRoots.flatMap(paginationRules),
     ...localeRoots.flatMap(paginationRules),
     '',

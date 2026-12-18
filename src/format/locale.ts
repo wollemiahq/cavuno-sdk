@@ -14,18 +14,28 @@
  * callers should prefer `null` display over inventing English (or the
  * host default).
  */
+const LOCALE_CACHE_MAX = 128;
+const localeCache = new Map<string, string | null>();
+
 export function normalizeLocale(language: string): string | null {
   const trimmed = language.trim();
   if (!trimmed) return null;
+  const cached = localeCache.get(trimmed);
+  if (cached !== undefined) return cached;
+  let result: string | null = null;
   try {
     const candidate = trimmed.replace(/_/g, '-');
     const [canonical] = Intl.getCanonicalLocales(candidate);
-    if (!canonical) return null;
-    // supportedLocalesOf separates "well-formed" from "has locale data".
-    // Prefer its resolved tag when present (handles grandfathered → modern).
-    const [supported] = Intl.NumberFormat.supportedLocalesOf([canonical]);
-    return supported ?? null;
+    if (canonical) {
+      // supportedLocalesOf separates "well-formed" from "has locale data".
+      // Prefer its resolved tag when present (handles grandfathered → modern).
+      const [supported] = Intl.NumberFormat.supportedLocalesOf([canonical]);
+      result = supported ?? null;
+    }
   } catch {
-    return null;
+    result = null;
   }
+  if (localeCache.size >= LOCALE_CACHE_MAX) localeCache.clear();
+  localeCache.set(trimmed, result);
+  return result;
 }

@@ -287,6 +287,14 @@ function collator(language: string): Intl.Collator {
   }
 }
 
+const COUNTRY_OPTIONS_CACHE_MAX = 32;
+const countryOptionsCache = new Map<string, readonly CountryOption[]>();
+const INVALID_LOCALE_COUNTRY_OPTIONS: readonly CountryOption[] = [
+  ...COUNTRY_CODES,
+]
+  .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  .map((code) => ({ code, name: code }));
+
 /**
  * The complete country option list, display-named in the BOARD language
  * and sorted by that language's
@@ -298,15 +306,20 @@ function collator(language: string): Intl.Collator {
 export function countryOptions(language: string): CountryOption[] {
   const locale = normalizeLocale(language);
   if (!locale) {
-    return COUNTRY_CODES.map((code) => ({ code, name: code })).sort((a, b) =>
-      a.code < b.code ? -1 : a.code > b.code ? 1 : 0,
-    );
+    return INVALID_LOCALE_COUNTRY_OPTIONS.map((option) => ({ ...option }));
   }
-  const names = regionNames(locale);
-  const compare = collator(locale).compare;
-
-  return COUNTRY_CODES.map((code) => ({
-    code,
-    name: names?.of(code) ?? code,
-  })).sort((a, b) => compare(a.name, b.name));
+  let cached = countryOptionsCache.get(locale);
+  if (!cached) {
+    const names = regionNames(locale);
+    const compare = collator(locale).compare;
+    cached = COUNTRY_CODES.map((code) => ({
+      code,
+      name: names?.of(code) ?? code,
+    })).sort((a, b) => compare(a.name, b.name));
+    if (countryOptionsCache.size >= COUNTRY_OPTIONS_CACHE_MAX) {
+      countryOptionsCache.clear();
+    }
+    countryOptionsCache.set(locale, cached);
+  }
+  return cached.map((option) => ({ ...option }));
 }
