@@ -95,6 +95,9 @@ export function defaultSearchRadius(unit: DistanceUnit): SearchRadiusOption {
   return { value, unit, km: distanceUnitToKm(value, unit) };
 }
 
+const DISTANCE_FORMATTER_CACHE_MAX = 64;
+const distanceFormatterCache = new Map<string, Intl.NumberFormat>();
+
 /**
  * A short localized distance label, e.g. `25 mi` or `25 km`. Pass the page
  * locale; defaults to the runtime's.
@@ -104,10 +107,19 @@ export function formatDistance(
   unit: DistanceUnit,
   locale?: string,
 ): string {
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit: unit === 'mi' ? 'mile' : 'kilometer',
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  }).format(value);
+  const cacheKey = `${locale === undefined ? '\x01' : locale}\0${unit}`;
+  let formatter = distanceFormatterCache.get(cacheKey);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      style: 'unit',
+      unit: unit === 'mi' ? 'mile' : 'kilometer',
+      unitDisplay: 'short',
+      maximumFractionDigits: 1,
+    });
+    if (distanceFormatterCache.size >= DISTANCE_FORMATTER_CACHE_MAX) {
+      distanceFormatterCache.clear();
+    }
+    distanceFormatterCache.set(cacheKey, formatter);
+  }
+  return formatter.format(value);
 }

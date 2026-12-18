@@ -46,24 +46,17 @@ export type SalaryTimeframeValue =
 
 import { normalizeLocale } from './locale';
 
+const CURRENCY_CACHE_MAX = 256;
 const currencyCache = new Map<string, Intl.NumberFormat | null>();
+const FORMAT_RANGE_RESULT_CACHE_MAX = 512;
+const formatRangeResultCache = new Map<string, string | null>();
 
-/**
- * Locale-correct amount with currency. Returns `null` when `Intl`
- * rejects the locale or currency — never English `M`/`k` and never a bare `$`.
- *
- * Fraction digits: under `notation: 'compact'` we cap at one fractional digit
- * so `$90K` stays readable (compact magnitude is the point). Under
- * `notation: 'standard'` we leave minor units to the currency's CLDR data
- * (USD → 2, KWD/BHD → 3, JPY → 0) — never override them globally.
- */
-function formatAmount(
-  value: number,
+function getCurrencyFormatter(
   language: string,
   currencyCode: string,
   currencyDisplay: CurrencyDisplay = 'symbol',
   notation: NumberNotation = 'compact',
-): string | null {
+): Intl.NumberFormat | null {
   const cacheKey = `${language}:${currencyCode}:${currencyDisplay}:${notation}`;
   let formatter = currencyCache.get(cacheKey);
 
@@ -85,9 +78,35 @@ function formatAmount(
     } catch {
       formatter = null;
     }
+    if (currencyCache.size >= CURRENCY_CACHE_MAX) currencyCache.clear();
     currencyCache.set(cacheKey, formatter);
   }
 
+  return formatter;
+}
+
+/**
+ * Locale-correct amount with currency. Returns `null` when `Intl`
+ * rejects the locale or currency — never English `M`/`k` and never a bare `$`.
+ *
+ * Fraction digits: under `notation: 'compact'` we cap at one fractional digit
+ * so `$90K` stays readable (compact magnitude is the point). Under
+ * `notation: 'standard'` we leave minor units to the currency's CLDR data
+ * (USD → 2, KWD/BHD → 3, JPY → 0) — never override them globally.
+ */
+function formatAmount(
+  value: number,
+  language: string,
+  currencyCode: string,
+  currencyDisplay: CurrencyDisplay = 'symbol',
+  notation: NumberNotation = 'compact',
+): string | null {
+  const formatter = getCurrencyFormatter(
+    language,
+    currencyCode,
+    currencyDisplay,
+    notation,
+  );
   return formatter ? formatter.format(value) : null;
 }
 
@@ -133,32 +152,25 @@ function formatRange(
   currencyDisplay: CurrencyDisplay = 'symbol',
   notation: NumberNotation = 'compact',
 ): string | null {
-  const cacheKey = `${language}:${currencyCode}:${currencyDisplay}:${notation}:range`;
-  let formatter = currencyCache.get(cacheKey);
-
-  if (formatter === undefined) {
-    try {
-      const options: Intl.NumberFormatOptions = {
-        style: 'currency',
-        currency: currencyCode,
-        currencyDisplay,
-        notation,
-      };
-      if (notation === 'compact') {
-        // Digit cap only while compacting — see formatAmount.
-        options.compactDisplay = 'short';
-        options.maximumFractionDigits = 1;
-        options.minimumFractionDigits = 0;
-      }
-      formatter = new Intl.NumberFormat(language, options);
-    } catch {
-      formatter = null;
-    }
-    currencyCache.set(cacheKey, formatter);
-  }
-
+  const formatter = getCurrencyFormatter(
+    language,
+    currencyCode,
+    currencyDisplay,
+    notation,
+  );
   if (!formatter) return null;
-  return formatNumberRange(formatter, min, max);
+  if (typeof formatter.formatRange !== 'function') {
+    return formatNumberRange(formatter, min, max);
+  }
+  const resultKey = `${language}:${currencyCode}:${currencyDisplay}:${notation}:${min}:${max}`;
+  const cached = formatRangeResultCache.get(resultKey);
+  if (cached !== undefined) return cached;
+  const result = formatNumberRange(formatter, min, max);
+  if (formatRangeResultCache.size >= FORMAT_RANGE_RESULT_CACHE_MAX) {
+    formatRangeResultCache.clear();
+  }
+  formatRangeResultCache.set(resultKey, result);
+  return result;
 }
 
 const SALARY_TIMEFRAMES: ReadonlySet<SalaryTimeframeValue> = new Set([

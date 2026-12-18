@@ -72,17 +72,34 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
+let cachedSegmenterCtor: typeof Intl.Segmenter | undefined;
+let graphemeSegmenter: Intl.Segmenter | null = null;
+
+function getGraphemeSegmenter(): Intl.Segmenter | null {
+  const Ctor = typeof Intl !== 'undefined' ? Intl.Segmenter : undefined;
+  if (Ctor === undefined) return null;
+  if (Ctor === cachedSegmenterCtor) return graphemeSegmenter;
+  try {
+    graphemeSegmenter = new Ctor(undefined, { granularity: 'grapheme' });
+    cachedSegmenterCtor = Ctor;
+  } catch {
+    graphemeSegmenter = null;
+    cachedSegmenterCtor = undefined;
+  }
+  return graphemeSegmenter;
+}
+
 /**
  * Grapheme length for minChars. UTF-16 `.length` blocks single CJK/Hangul/
  * Thai/Devanagari terms (1 code unit) while allowing emoji (2). Prefer
  * `Intl.Segmenter`; fall back to code-point count.
  */
 function queryCharCount(query: string): number {
+  const segmenter = getGraphemeSegmenter();
+  if (!segmenter) return [...query].length;
   try {
     let n = 0;
-    for (const _ of new Intl.Segmenter(undefined, {
-      granularity: 'grapheme',
-    }).segment(query)) {
+    for (const _ of segmenter.segment(query)) {
       n += 1;
     }
     return n;

@@ -279,14 +279,26 @@ function createPlaceJsonLd({
   return place;
 }
 
+const WORLDWIDE_APPLICANT_LOCATIONS_SENTINEL = Symbol(
+  'worldwideApplicantLocations',
+);
+
+function buildWorldwideApplicantLocations(): JsonLdObject[] {
+  return ALL_COUNTRY_CODES.map((code) => ({
+    '@type': 'Country',
+    name: code,
+  }));
+}
+
 function createApplicantLocationRequirements(
   job: PublicJob,
-): JsonLdObject | JsonLdObject[] | null {
+):
+  | JsonLdObject
+  | JsonLdObject[]
+  | typeof WORLDWIDE_APPLICANT_LOCATIONS_SENTINEL
+  | null {
   if (job.remoteWorldwide) {
-    return ALL_COUNTRY_CODES.map((code) => ({
-      '@type': 'Country',
-      name: code,
-    }));
+    return WORLDWIDE_APPLICANT_LOCATIONS_SENTINEL;
   }
 
   const entries: JsonLdObject[] = [];
@@ -346,6 +358,12 @@ function toIsoDate(value: string | null): string | null {
 }
 
 function pruneJsonLd(value: unknown): unknown {
+  if (value === WORLDWIDE_APPLICANT_LOCATIONS_SENTINEL) {
+    // Already clean non-empty { '@type': 'Country', name: code } entries —
+    // bypass recursive Object.entries/fromEntries/keys over 249 items while
+    // returning fresh objects for caller mutation safety.
+    return buildWorldwideApplicantLocations();
+  }
   const keep = (entry: unknown) => {
     if (entry == null) return false;
     if (Array.isArray(entry)) return entry.length > 0;

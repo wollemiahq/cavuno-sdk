@@ -14,11 +14,31 @@
 
 import { normalizeLocale } from './locale';
 
+const DATE_FORMATTER_CACHE_MAX = 128;
 const rtfShortCache = new Map<string, Intl.RelativeTimeFormat>();
 /** `numeric: 'auto'` so `format(0, 'second')` yields "now" / "jetzt" / … */
 const rtfNowCache = new Map<string, Intl.RelativeTimeFormat>();
 const dtfCache = new Map<string, Intl.DateTimeFormat>();
 const monthYearCache = new Map<string, Intl.DateTimeFormat>();
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+const WEEK_MS = 7 * DAY_MS;
+const MONTH_MS = 30 * DAY_MS;
+const YEAR_MS = 365 * DAY_MS;
+
+const RELATIVE_TIME_UNITS: ReadonlyArray<{
+  unit: Intl.RelativeTimeFormatUnit;
+  ms: number;
+}> = [
+  { unit: 'year', ms: YEAR_MS },
+  { unit: 'month', ms: MONTH_MS },
+  { unit: 'week', ms: WEEK_MS },
+  { unit: 'day', ms: DAY_MS },
+  { unit: 'hour', ms: HOUR_MS },
+  { unit: 'minute', ms: MINUTE_MS },
+];
 
 /**
  * CLDR `short` width — not `narrow`. English `narrow` happens to read as
@@ -33,6 +53,7 @@ function getShortRelativeTimeFormat(language: string) {
       numeric: 'always',
       style: 'short',
     });
+    if (rtfShortCache.size >= DATE_FORMATTER_CACHE_MAX) rtfShortCache.clear();
     rtfShortCache.set(language, rtf);
   }
   return rtf;
@@ -45,6 +66,7 @@ function getNowRelativeTimeFormat(language: string) {
       numeric: 'auto',
       style: 'short',
     });
+    if (rtfNowCache.size >= DATE_FORMATTER_CACHE_MAX) rtfNowCache.clear();
     rtfNowCache.set(language, rtf);
   }
   return rtf;
@@ -59,6 +81,7 @@ function getDateTimeFormat(language: string) {
       dateStyle: 'medium',
       timeZone: 'UTC',
     });
+    if (dtfCache.size >= DATE_FORMATTER_CACHE_MAX) dtfCache.clear();
     dtfCache.set(language, dtf);
   }
   return dtf;
@@ -74,6 +97,7 @@ function getMonthYearFormat(language: string) {
       year: 'numeric',
       timeZone: 'UTC',
     });
+    if (monthYearCache.size >= DATE_FORMATTER_CACHE_MAX) monthYearCache.clear();
     monthYearCache.set(language, dtf);
   }
   return dtf;
@@ -142,14 +166,7 @@ export function formatPublishedRelativeDate(
   const diff = referenceNowMs - parsed.getTime();
   const absDiff = Math.abs(diff);
 
-  const minute = 60 * 1000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-  const week = 7 * day;
-  const month = 30 * day;
-  const year = 365 * day;
-
-  if (absDiff < minute) {
+  if (absDiff < MINUTE_MS) {
     try {
       return getNowRelativeTimeFormat(normalized).format(0, 'second');
     } catch {
@@ -157,16 +174,7 @@ export function formatPublishedRelativeDate(
     }
   }
 
-  const units: Array<{ unit: Intl.RelativeTimeFormatUnit; ms: number }> = [
-    { unit: 'year', ms: year },
-    { unit: 'month', ms: month },
-    { unit: 'week', ms: week },
-    { unit: 'day', ms: day },
-    { unit: 'hour', ms: hour },
-    { unit: 'minute', ms: minute },
-  ];
-
-  for (const candidate of units) {
+  for (const candidate of RELATIVE_TIME_UNITS) {
     if (absDiff >= candidate.ms) {
       const valueInUnit = Math.round(absDiff / candidate.ms);
       // Keep the sign: past → negative, future → positive (RTF owns the word).

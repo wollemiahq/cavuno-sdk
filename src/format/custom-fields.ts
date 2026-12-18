@@ -33,7 +33,19 @@ export type CustomFieldDisplayEntry =
   | { key: string; label: string; kind: 'rich_text'; value: string }
   | { key: string; label: string; kind: 'boolean'; value: boolean }
   | { key: string; label: string; kind: 'number'; value: number }
+  | { key: string; label: string; kind: 'file'; url: string; filename: string }
+  | { key: string; label: string; kind: 'image_gallery'; urls: string[] }
   | { key: string; label: string; kind: 'multi_select'; values: string[] };
+
+function isMediaUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 function resolveMultiSelectLabels(
   def: CustomFieldDefinition,
@@ -80,6 +92,41 @@ export function resolveCustomFieldDisplay(
 
   for (const def of definitions ?? []) {
     const raw = values?.[def.key];
+
+    if (def.type === 'file') {
+      if (!isMediaUrl(raw)) continue;
+      let filename: string;
+      try {
+        filename = decodeURIComponent(
+          new URL(raw).pathname.split('/').pop() ?? '',
+        );
+      } catch {
+        continue;
+      }
+      if (filename.trim()) {
+        entries.push({
+          key: def.key,
+          label: def.label,
+          kind: 'file',
+          url: raw,
+          filename,
+        });
+      }
+      continue;
+    }
+
+    if (def.type === 'image_gallery') {
+      const urls = Array.isArray(raw) ? raw.filter(isMediaUrl) : [];
+      if (urls.length > 0) {
+        entries.push({
+          key: def.key,
+          label: def.label,
+          kind: 'image_gallery',
+          urls,
+        });
+      }
+      continue;
+    }
 
     if (def.type === 'boolean') {
       // false is a real answer — only an absent/non-boolean value is skipped.
