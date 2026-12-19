@@ -20,7 +20,7 @@
     // web-standard globals (fetch, Headers, URLSearchParams).
     "types": []
   },
-  "include": ["src", "tsup.config.ts", "vitest.config.ts"],
+  "include": ["src", "tsdown.config.mts", "vitest.config.ts"],
   // The Node-only toolkit files (setup CLI, skill-corpus loader) are checked
   // by tsconfig.node.json with Node types — keeping this program's `types: []`
   // isomorphism guard intact for the published core.
