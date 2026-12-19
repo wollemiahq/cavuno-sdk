@@ -163,8 +163,7 @@ export function resolveGoRedirect(
  * When no exact `go` segment is present, treat the full path as a catch-all
  * remainder (frameworks that strip the mount prefix pass `job/x` only).
  */
-function partsFromRequest(request: Request): string[] {
-  const { pathname } = new URL(request.url);
+function partsFromPathname(pathname: string): string[] {
   const segments = pathname
     .split('/')
     .map((s) => s.trim())
@@ -202,7 +201,7 @@ export function createGoHandler(config: CreateGoHandlerConfig = {}) {
 
   return async function goHandler(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const parts = partsFromRequest(request);
+    const parts = partsFromPathname(url.pathname);
 
     let resolvedJob: ResolvedJobSlugs | null = null;
 

@@ -42,13 +42,17 @@ const salaryStatRangeCache = new Map<string, string | null>();
  * caller may force either. ICU's en compact form starts at 1000.
  */
 function notationForMagnitude(
-  ...values: Array<number | null | undefined>
+  a?: number | null,
+  b?: number | null,
 ): NumberNotation {
   let anyFinite = false;
-  for (const v of values) {
-    if (v == null || !Number.isFinite(v)) continue;
+  if (a != null && Number.isFinite(a)) {
     anyFinite = true;
-    if (Math.abs(v) >= 1000) return 'compact';
+    if (Math.abs(a) >= 1000) return 'compact';
+  }
+  if (b != null && Number.isFinite(b)) {
+    anyFinite = true;
+    if (Math.abs(b) >= 1000) return 'compact';
   }
   return anyFinite ? 'standard' : 'compact';
 }
@@ -188,18 +192,18 @@ export const SENIORITY_ORDER = [
   'executive',
 ] as const;
 
+const SENIORITY_RANK = new Map<string, number>(
+  SENIORITY_ORDER.map((level, index) => [level, index]),
+);
+
 /** Sort rows by `SENIORITY_ORDER` (unknown keys sink to the end). Non-mutating. */
 export function sortBySeniority<T extends { seniority: string }>(
   items: T[],
 ): T[] {
   return [...items].sort((a, b) => {
-    const aIdx = SENIORITY_ORDER.indexOf(
-      a.seniority as (typeof SENIORITY_ORDER)[number],
-    );
-    const bIdx = SENIORITY_ORDER.indexOf(
-      b.seniority as (typeof SENIORITY_ORDER)[number],
-    );
-    return (aIdx === -1 ? 999 : aIdx) - (bIdx === -1 ? 999 : bIdx);
+    const aIdx = SENIORITY_RANK.get(a.seniority) ?? 999;
+    const bIdx = SENIORITY_RANK.get(b.seniority) ?? 999;
+    return aIdx - bIdx;
   });
 }
 

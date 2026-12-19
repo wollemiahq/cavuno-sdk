@@ -150,6 +150,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Max-Age': '86400',
   'Cross-Origin-Resource-Policy': 'cross-origin',
 };
+const CORS_HEADER_ENTRIES = Object.entries(CORS_HEADERS);
 
 function stripTrailingSlash(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith('/')
@@ -159,7 +160,8 @@ function stripTrailingSlash(pathname: string): string {
 
 function withCors(response: Response): Response {
   const headers = new Headers(response.headers);
-  for (const [key, value] of Object.entries(CORS_HEADERS)) {
+  for (let i = 0; i < CORS_HEADER_ENTRIES.length; i += 1) {
+    const [key, value] = CORS_HEADER_ENTRIES[i]!;
     headers.set(key, value);
   }
   return new Response(response.body, {
@@ -215,6 +217,7 @@ async function readCollectBody(
 async function proxyCollect(
   request: Request,
   targetUrl: string,
+  search: string,
 ): Promise<Response> {
   if (request.method === 'OPTIONS') {
     return corsPreflight();
@@ -234,8 +237,7 @@ async function proxyCollect(
   // Carry the query string through: the metrics script sends its publishable
   // key as `?token=pk_…` and sets no Authorization header, so dropping the
   // query makes collect reject every page view.
-  const target = new URL(targetUrl);
-  target.search = new URL(request.url).search;
+  const upstreamUrl = search ? `${targetUrl}${search}` : targetUrl;
 
   const body = await readCollectBody(request);
   if (body === null) {
@@ -264,7 +266,7 @@ async function proxyCollect(
 
   let upstream: Response;
   try {
-    upstream = await fetch(target.toString(), {
+    upstream = await fetch(upstreamUrl, {
       method: 'POST',
       headers,
       body,
@@ -296,7 +298,8 @@ export async function matchAnalyticsWellKnown(
   request: Request,
   ctx?: AnalyticsWellKnownExecutionContext,
 ): Promise<Response | null> {
-  const path = stripTrailingSlash(new URL(request.url).pathname);
+  const url = new URL(request.url);
+  const path = stripTrailingSlash(url.pathname);
 
   if (path === WELL_KNOWN_ANALYTICS_SCRIPT_PATH) {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -306,11 +309,15 @@ export async function matchAnalyticsWellKnown(
   }
 
   if (path === WELL_KNOWN_COLLECT_PATH) {
-    return proxyCollect(request, DEFAULT_COLLECT_URL);
+    return proxyCollect(request, DEFAULT_COLLECT_URL, url.search);
   }
 
   if (path === WELL_KNOWN_COLLECT_EVENTS_PATH) {
-    return proxyCollect(request, `${DEFAULT_COLLECT_URL}/v0/events`);
+    return proxyCollect(
+      request,
+      `${DEFAULT_COLLECT_URL}/v0/events`,
+      url.search,
+    );
   }
 
   return null;

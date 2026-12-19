@@ -33,13 +33,19 @@ export type SitemapBucket = (typeof SITEMAP_BUCKETS)[number];
 /** Matches the hosted chunk size so the two corpora line up bucket-for-bucket. */
 export const SITEMAP_CHUNK_SIZE = 45_000;
 
+const XML_ESCAPE_TEST_RE = /[&<>"']/;
+const XML_ESCAPE_REPLACE_RE = /[&<>"']/g;
+const XML_ENTITIES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&apos;',
+};
+
 export function xmlEscape(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
+  if (!XML_ESCAPE_TEST_RE.test(value)) return value;
+  return value.replace(XML_ESCAPE_REPLACE_RE, (ch) => XML_ENTITIES[ch]!);
 }
 
 /**
@@ -119,25 +125,32 @@ function lastmod(value: Date | string): string {
 export function renderUrlset(
   entries: readonly (string | SitemapUrlEntry)[],
 ): string {
-  const normalized = entries.map((entry) =>
-    typeof entry === 'string' ? { url: entry } : entry,
-  );
-
-  const hasImages = normalized.some((entry) => (entry.images?.length ?? 0) > 0);
-  const namespaces = [`xmlns="${SITEMAP_NS}"`];
-  if (hasImages) {
-    namespaces.push(`xmlns:image="${IMAGE_NS}"`);
+  let hasImages = false;
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
+    if (typeof entry !== 'string' && entry.images && entry.images.length > 0) {
+      hasImages = true;
+      break;
+    }
   }
 
-  let xml = XML_DECLARATION + `<urlset ${namespaces.join(' ')}>\n`;
+  let xml =
+    XML_DECLARATION +
+    (hasImages
+      ? `<urlset xmlns="${SITEMAP_NS}" xmlns:image="${IMAGE_NS}">\n`
+      : `<urlset xmlns="${SITEMAP_NS}">\n`);
 
-  for (const entry of normalized) {
-    xml += '<url>\n';
-    xml += `<loc>${xmlEscape(entry.url)}</loc>\n`;
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
+    if (typeof entry === 'string') {
+      xml += `<url>\n<loc>${xmlEscape(entry)}</loc>\n</url>\n`;
+      continue;
+    }
+    xml += `<url>\n<loc>${xmlEscape(entry.url)}</loc>\n`;
 
     if (entry.images?.length) {
-      for (const image of entry.images) {
-        xml += `<image:image>\n<image:loc>${xmlEscape(image)}</image:loc>\n</image:image>\n`;
+      for (let j = 0; j < entry.images.length; j += 1) {
+        xml += `<image:image>\n<image:loc>${xmlEscape(entry.images[j]!)}</image:loc>\n</image:image>\n`;
       }
     }
 

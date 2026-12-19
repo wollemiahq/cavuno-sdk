@@ -346,9 +346,6 @@ export function createMcpHandler(config: CreateMcpHandlerConfig) {
     const oauthRoute = OAUTH_UPSTREAMS.find(([suffix]) =>
       oauthPath.endsWith(suffix),
     );
-    const document = DOCUMENT_UPSTREAMS.find(([suffix]) =>
-      path.endsWith(suffix),
-    );
     if (oauthRoute || path.endsWith(AUTHORIZE_PATH)) {
       if (!signIn) return new Response(null, { status: 404 });
       if (method === 'OPTIONS') {
@@ -387,35 +384,40 @@ export function createMcpHandler(config: CreateMcpHandlerConfig) {
       upstream = `${base}/${upstreamPath}`;
       forwarded = OAUTH_FORWARDED_HEADERS;
       oauth = true;
-    } else if (document) {
-      if (method !== 'GET' && method !== 'HEAD') {
-        return new Response(null, {
-          status: 405,
-          headers: { allow: 'GET, HEAD' },
-        });
-      }
-      upstream = `${base}/${document[1]}`;
-    } else if (!path.endsWith('/mcp')) {
-      // A catch-all mount sees every path below `/mcp`; only the endpoint itself is MCP.
-      return new Response(null, { status: 404 });
     } else {
-      const accept = request.headers.get('accept') ?? '';
-      if (
-        method === 'GET' &&
-        accept.includes('text/html') &&
-        !accept.includes('text/event-stream')
-      ) {
-        return new Response(null, {
-          status: 302,
-          headers: { location: `${path}/docs`, 'cache-control': 'no-store' },
-        });
+      const document = DOCUMENT_UPSTREAMS.find(([suffix]) =>
+        path.endsWith(suffix),
+      );
+      if (document) {
+        if (method !== 'GET' && method !== 'HEAD') {
+          return new Response(null, {
+            status: 405,
+            headers: { allow: 'GET, HEAD' },
+          });
+        }
+        upstream = `${base}/${document[1]}`;
+      } else if (!path.endsWith('/mcp')) {
+        // A catch-all mount sees every path below `/mcp`; only the endpoint itself is MCP.
+        return new Response(null, { status: 404 });
+      } else {
+        const accept = request.headers.get('accept') ?? '';
+        if (
+          method === 'GET' &&
+          accept.includes('text/html') &&
+          !accept.includes('text/event-stream')
+        ) {
+          return new Response(null, {
+            status: 302,
+            headers: { location: `${path}/docs`, 'cache-control': 'no-store' },
+          });
+        }
+        if (method !== 'POST') {
+          return jsonRpcError(405, 'Method not allowed.', { allow: 'POST' });
+        }
+        upstream = `${base}/mcp`;
+        // The signed-in person's access token, for the board to check.
+        if (signIn) forwarded = [...FORWARDED_HEADERS, 'authorization'];
       }
-      if (method !== 'POST') {
-        return jsonRpcError(405, 'Method not allowed.', { allow: 'POST' });
-      }
-      upstream = `${base}/mcp`;
-      // The signed-in person's access token, for the board to check.
-      if (signIn) forwarded = [...FORWARDED_HEADERS, 'authorization'];
     }
 
     let body: Uint8Array<ArrayBuffer> | undefined;

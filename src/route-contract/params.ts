@@ -3,6 +3,7 @@
  * Order-insensitive consumers should sort / set-compare the result.
  */
 export function extractParamNames(template: string): string[] {
+  if (!template.includes(':')) return [];
   const names: string[] = [];
   const re = /:([A-Za-z_][A-Za-z0-9_]*)/g;
   let match: RegExpExecArray | null;

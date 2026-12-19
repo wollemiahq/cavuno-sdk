@@ -223,13 +223,17 @@ export type NumberNotation = 'compact' | 'standard';
  * shared compact form over abandoning locale range joining.
  */
 function notationForMagnitude(
-  ...values: Array<number | null | undefined>
+  a?: number | null,
+  b?: number | null,
 ): NumberNotation {
   let anyFinite = false;
-  for (const v of values) {
-    if (v == null || !Number.isFinite(v)) continue;
+  if (a != null && Number.isFinite(a)) {
     anyFinite = true;
-    if (Math.abs(v) >= 1000) return 'compact';
+    if (Math.abs(a) >= 1000) return 'compact';
+  }
+  if (b != null && Number.isFinite(b)) {
+    anyFinite = true;
+    if (Math.abs(b) >= 1000) return 'compact';
   }
   // No finite values → compact is a harmless default (callers already
   // null-out empty ranges before formatting).

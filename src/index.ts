@@ -80,11 +80,75 @@ export interface CreateBoardClientOptions {
  * });
  * const { data } = await board.jobs.list({ limit: 20 });
  */
+function withLazyNamespaces<
+  TBase extends object,
+  TFactories extends Record<string, () => unknown>,
+>(
+  target: TBase,
+  factories: TFactories,
+): TBase & { [K in keyof TFactories]: ReturnType<TFactories[K]> } {
+  const materialize = (receiver: object, key: string, value: unknown) => {
+    const desc = Object.getOwnPropertyDescriptor(receiver, key);
+    if (desc?.configurable) {
+      Object.defineProperty(receiver, key, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+  };
+  const keys = Object.keys(factories) as Array<keyof TFactories & string>;
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!;
+    const create = factories[key]!;
+    let initialized = false;
+    let cached: unknown;
+    Object.defineProperty(target, key, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        if (!initialized) {
+          cached = create();
+          initialized = true;
+        }
+        if (this === target) {
+          materialize(this, key, cached);
+        }
+        return cached;
+      },
+      set(value: unknown) {
+        if (Object.isFrozen(this) || Object.isFrozen(target)) {
+          throw new TypeError(
+            `Cannot assign to read only property '${key}' of object`,
+          );
+        }
+        if (this !== target) {
+          Object.defineProperty(this, key, {
+            value,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+          return;
+        }
+        cached = value;
+        initialized = true;
+        materialize(this, key, value);
+      },
+    });
+  }
+  return target as TBase & {
+    [K in keyof TFactories]: ReturnType<TFactories[K]>;
+  };
+}
+
 export function createBoardClient(options: CreateBoardClientOptions) {
+  const boardId = options.board;
   const client = new BoardClient({
     baseUrl: options.baseUrl ?? DEFAULT_CAVUNO_API_URL,
-    board: options.board,
-    storage: resolveStorage(options.auth?.storage, options.board),
+    board: boardId,
+    storage: resolveStorage(options.auth?.storage, boardId),
     globalHeaders: options.globalHeaders,
     onRequest: options.onRequest,
     onResponse: options.onResponse,
@@ -93,7 +157,7 @@ export function createBoardClient(options: CreateBoardClientOptions) {
     dedupeGet: options.dedupeGet,
   });
 
-  return {
+  const base = {
     /**
      * Escape hatch: raw typed request through the full pipeline (board
      * base path, default headers, bearer token, hooks). Custom
@@ -153,37 +217,39 @@ export function createBoardClient(options: CreateBoardClientOptions) {
         body: input,
       });
     },
-
-    jobs: jobsNamespace(client),
-    embed: embedNamespace(client),
-    companies: companiesNamespace(client),
-    blog: blogNamespace(client),
-    help: helpNamespace(client),
-    collections: collectionsNamespace(client),
-    auth: authNamespace(client, options.board),
-    me: meNamespace(client),
-    invites: invitesNamespace(client),
-    clientRequests: clientRequestsNamespace(client),
-    password: passwordNamespace(client),
-    taxonomy: taxonomyNamespace(client),
-    search: searchNamespace(client),
-    locations: locationsNamespace(client),
-    redirects: redirectsNamespace(client),
-    jobAlerts: jobAlertsNamespace(client),
-    emailPreferences: emailPreferencesNamespace(client),
-    mcpConsent: mcpConsentNamespace(client),
-    jobPosting: jobPostingNamespace(client),
-    salaries: salariesNamespace(client),
-    talent: talentNamespace(client),
-    profileFields: profileFieldsNamespace(client),
-    plans: plansNamespace(client),
-    marketingTopics: marketingTopicsNamespace(client),
-    paywall: paywallNamespace(client),
-    products: productsNamespace(client),
-    purchases: purchasesNamespace(client),
-    tipJar: tipJarNamespace(client),
-    sitemap: sitemapNamespace(client),
   };
+
+  return withLazyNamespaces(base, {
+    jobs: () => jobsNamespace(client),
+    embed: () => embedNamespace(client),
+    companies: () => companiesNamespace(client),
+    blog: () => blogNamespace(client),
+    help: () => helpNamespace(client),
+    collections: () => collectionsNamespace(client),
+    auth: () => authNamespace(client, boardId),
+    me: () => meNamespace(client),
+    invites: () => invitesNamespace(client),
+    clientRequests: () => clientRequestsNamespace(client),
+    password: () => passwordNamespace(client),
+    taxonomy: () => taxonomyNamespace(client),
+    search: () => searchNamespace(client),
+    locations: () => locationsNamespace(client),
+    redirects: () => redirectsNamespace(client),
+    jobAlerts: () => jobAlertsNamespace(client),
+    emailPreferences: () => emailPreferencesNamespace(client),
+    mcpConsent: () => mcpConsentNamespace(client),
+    jobPosting: () => jobPostingNamespace(client),
+    salaries: () => salariesNamespace(client),
+    talent: () => talentNamespace(client),
+    profileFields: () => profileFieldsNamespace(client),
+    plans: () => plansNamespace(client),
+    marketingTopics: () => marketingTopicsNamespace(client),
+    paywall: () => paywallNamespace(client),
+    products: () => productsNamespace(client),
+    purchases: () => purchasesNamespace(client),
+    tipJar: () => tipJarNamespace(client),
+    sitemap: () => sitemapNamespace(client),
+  });
 }
 
 export type BoardSdk = ReturnType<typeof createBoardClient>;

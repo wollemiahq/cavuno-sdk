@@ -85,4 +85,12 @@ describe('parseJobAlertUnsubscribeParams', () => {
       ),
     ).toBeNull();
   });
+
+  it('parses percent-encoded ja_alert query parameter names consistently with URL', () => {
+    const encoded = `/alerts/manage?ja%5Falert=${ALERT}&ja_email=${EMAIL}`;
+    expect(parseJobAlertUnsubscribeParams(encoded)).toEqual({
+      alertId: ALERT,
+      emailId: EMAIL,
+    });
+  });
 });

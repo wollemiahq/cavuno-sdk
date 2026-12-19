@@ -30,16 +30,23 @@
  * `jobDetailPath(':companySlug', ':jobSlug')` stay RFC-6570-style. Real
  * board slugs are alphanumeric-plus-hyphen; non-ASCII is still encoded.
  */
+const SAFE_PATH_SEGMENT_RE = /^[A-Za-z0-9\-_.!~*'():]+$/;
+
 export function encodePathSegment(segment: string): string {
-  try {
-    return encodeURIComponent(decodeURIComponent(segment)).replace(
-      /%3A/gi,
-      ':',
-    );
-  } catch {
-    // Malformed % sequences — encode the raw string once.
-    return encodeURIComponent(segment).replace(/%3A/gi, ':');
+  if (SAFE_PATH_SEGMENT_RE.test(segment)) {
+    return segment;
   }
+  let raw = segment;
+  if (segment.includes('%')) {
+    try {
+      raw = decodeURIComponent(segment);
+    } catch {
+      // Malformed % sequences — encode the raw string once.
+      raw = segment;
+    }
+  }
+  const encoded = encodeURIComponent(raw);
+  return encoded.includes('%3A') ? encoded.replace(/%3A/g, ':') : encoded;
 }
 
 /**
@@ -517,19 +524,35 @@ export function resolveJobLandingPage(
   let placeSlug: string | null = page.placeSlug;
 
   if (places && typeof places === 'object') {
-    const seen = new Set<string>([page.placeSlug]);
-    let current = page.placeSlug;
-    for (;;) {
-      const next = nextPlace(places, current);
-      if (next === undefined) break;
-      if (next === null) {
+    const first = nextPlace(places, page.placeSlug);
+    if (first === null) {
+      placeSlug = null;
+    } else if (first !== undefined && first !== page.placeSlug) {
+      placeSlug = first;
+      const second = nextPlace(places, first);
+      if (second === null) {
         placeSlug = null;
-        break;
+      } else if (
+        second !== undefined &&
+        second !== page.placeSlug &&
+        second !== first
+      ) {
+        const seen = new Set<string>([page.placeSlug, first, second]);
+        let current = second;
+        placeSlug = second;
+        for (;;) {
+          const next = nextPlace(places, current);
+          if (next === undefined) break;
+          if (next === null) {
+            placeSlug = null;
+            break;
+          }
+          if (seen.has(next)) break;
+          seen.add(next);
+          current = next;
+          placeSlug = next;
+        }
       }
-      if (seen.has(next)) break;
-      seen.add(next);
-      current = next;
-      placeSlug = next;
     }
   }
 

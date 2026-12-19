@@ -562,4 +562,36 @@ describe('efficiency and conditional fetch helpers', () => {
       makeClient().fetch('/jobs', { timeoutMs: 25 }),
     ).rejects.toThrow(/timed out after 25ms/);
   });
+
+  it('preserves iterable HeadersInit and duplicate tuple headers on stateless clients', async () => {
+    const captured: Headers[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        captured.push(init?.headers as Headers);
+        return Response.json({ ok: true });
+      }),
+    );
+
+    const stateless = new BoardClient({
+      baseUrl: 'https://api.cavuno.example',
+      board: 'pk_acme',
+      storage: resolveStorage('nostore', 'pk_acme'),
+    });
+
+    await stateless.fetch('/jobs', {
+      headers: [
+        ['x-tag', 'a'],
+        ['x-tag', 'b'],
+      ],
+    });
+    await stateless.fetch('/jobs', {
+      headers: new Map([
+        ['authorization', 'Bearer tok_123'],
+      ]) as unknown as HeadersInit,
+    });
+
+    expect(captured[0]?.get('x-tag')).toBe('a, b');
+    expect(captured[1]?.get('authorization')).toBe('Bearer tok_123');
+  });
 });
