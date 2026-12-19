@@ -7,12 +7,15 @@ import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 
 const packageRoot = resolve(import.meta.dirname, '..');
+const publishedOnly = process.argv.includes('--published');
 const manifest = JSON.parse(
   await readFile(resolve(packageRoot, 'package.json'), 'utf8'),
 );
-const artifact = await readFile(
-  resolve(packageRoot, 'dist/browser/cavuno-board.global.min.js'),
-);
+const localArtifact = publishedOnly
+  ? null
+  : await readFile(
+      resolve(packageRoot, 'dist/browser/cavuno-board.global.min.js'),
+    );
 const path = 'dist/browser/cavuno-board.global.min.js';
 const urls = [
   `https://cdn.jsdelivr.net/npm/@cavuno/board@${manifest.version}/${path}`,
@@ -101,12 +104,12 @@ console.log(
 const published = await Promise.all(
   urls.map((url) => fetchPublished(url, cdnDeadline)),
 );
+const artifact = localArtifact ?? published[0];
+const mismatchMessage = localArtifact
+  ? 'bytes differ from npm build'
+  : `bytes differ from ${urls[0]}`;
 for (const [index, bytes] of published.entries()) {
-  assert.deepEqual(
-    bytes,
-    artifact,
-    `${urls[index]} bytes differ from npm build`,
-  );
+  assert.deepEqual(bytes, artifact, `${urls[index]} ${mismatchMessage}`);
 }
 const context = {
   AbortController,

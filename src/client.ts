@@ -91,6 +91,7 @@ function isRawBody(body: unknown): boolean {
  * must be safe by default without maintaining a denylist.
  */
 export function redactUrlForLog(value: string): string {
+  if (!value.includes('?')) return value;
   try {
     const url = new URL(value);
     for (const key of new Set(url.searchParams.keys())) {
@@ -136,12 +137,14 @@ export class BoardClient {
   private readonly options: BoardClientOptions;
   private readonly globalHeaderEntries: readonly [string, string][];
   private readonly statelessStorage: boolean;
-  private readonly inFlightGet = new Map<string, Promise<unknown>>();
+  private inFlightGet: Map<string, Promise<unknown>> | undefined;
 
   constructor(options: BoardClientOptions) {
     this.options = options;
     this.storage = options.storage;
-    this.globalHeaderEntries = Object.entries(options.globalHeaders ?? {});
+    this.globalHeaderEntries = options.globalHeaders
+      ? Object.entries(options.globalHeaders)
+      : [];
     this.statelessStorage = isNoStore(options.storage);
     const baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.basePath = `${baseUrl}/v1/boards/${encodeURIComponent(options.board)}`;
@@ -166,8 +169,11 @@ export class BoardClient {
 
     let url = `${this.basePath}${path}`;
     if (query) {
-      const search = toSearchParams(query).toString();
-      if (search) url += `?${search}`;
+      for (const _ in query) {
+        const search = toSearchParams(query).toString();
+        if (search) url += `?${search}`;
+        break;
+      }
     }
 
     const jsonBody = body !== undefined && !isRawBody(body);
@@ -181,9 +187,11 @@ export class BoardClient {
     // Merge order — later set() wins: defaults → globalHeaders → token
     // → per-call. Always via Headers iteration; never object spread
     // (spreading a Headers instance silently yields {}).
-    const headers = new Headers({ accept: 'application/json' });
+    const headers = new Headers();
+    headers.set('accept', 'application/json');
     if (jsonBody) headers.set('content-type', 'application/json');
-    for (const [key, value] of this.globalHeaderEntries) {
+    for (let i = 0; i < this.globalHeaderEntries.length; i += 1) {
+      const [key, value] = this.globalHeaderEntries[i]!;
       headers.set(key, value);
     }
     const overrideHeaders = callHeaders
@@ -366,11 +374,12 @@ export class BoardClient {
     ) {
       return null;
     }
-    const serializedHeaders = [...headers.entries()]
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([k, v]) => `${k}:${v}`)
-      .join('\0');
-    return `${req.url}\0${effectiveTimeoutMs ?? ''}\0${serializedHeaders}`;
+    const pairs: string[] = [];
+    headers.forEach((v, k) => {
+      pairs.push(`${k}:${v}`);
+    });
+    pairs.sort();
+    return `${req.url}\0${effectiveTimeoutMs ?? ''}\0${pairs.join('\0')}`;
   }
 
   /**
@@ -418,6 +427,17 @@ export class BoardClient {
     throw await this.toApiError(res, method, req.url);
   }
 
+  private async executeJson<T>(
+    method: string,
+    req: BoardRequest,
+    effectiveTimeoutMs: number | undefined,
+  ): Promise<T> {
+    const res = await this.executeRaw(method, req, effectiveTimeoutMs);
+    if (res.status === 204) return undefined as T;
+    if (res.ok) return (await res.json()) as T;
+    throw await this.toApiError(res, method, req.url);
+  }
+
   /**
    * The full request pipeline. Public and first-class: custom endpoints
    * work without an SDK release, and still get the board-identifier
@@ -432,26 +452,24 @@ export class BoardClient {
       init,
     );
     const dedupeKey = this.getDedupeKey(method, req, effectiveTimeoutMs);
-    if (dedupeKey !== null) {
-      const existing = this.inFlightGet.get(dedupeKey);
-      if (existing) return existing as Promise<T>;
+    if (dedupeKey === null) {
+      return this.executeJson<T>(method, req, effectiveTimeoutMs);
     }
 
-    const run = async (): Promise<T> => {
-      const res = await this.executeRaw(method, req, effectiveTimeoutMs);
-      if (res.status === 204) return undefined as T;
-      if (res.ok) return (await res.json()) as T;
-      throw await this.toApiError(res, method, req.url);
-    };
+    const inFlight = (this.inFlightGet ??= new Map<string, Promise<unknown>>());
+    const existing = inFlight.get(dedupeKey);
+    if (existing) return existing as Promise<T>;
 
-    if (dedupeKey === null) return run();
-
-    const promise = run().finally(() => {
-      if (this.inFlightGet.get(dedupeKey) === promise) {
-        this.inFlightGet.delete(dedupeKey);
+    const promise = this.executeJson<T>(
+      method,
+      req,
+      effectiveTimeoutMs,
+    ).finally(() => {
+      if (inFlight.get(dedupeKey) === promise) {
+        inFlight.delete(dedupeKey);
       }
     });
-    this.inFlightGet.set(dedupeKey, promise);
+    inFlight.set(dedupeKey, promise);
     return promise;
   }
 }

@@ -1,3 +1,4 @@
+import { bytesToHex } from '../hex';
 import { ssoLinkProofBindingStore } from '../sso';
 import { REFRESH_TOKEN_KEY, clearSession, writeSession } from '../storage';
 
@@ -27,6 +28,12 @@ import type {
   ConfirmWorkEmailBody,
   ItemVerification,
 } from '../types/me';
+
+let utf8Encoder: TextEncoder | undefined;
+
+function encodeUtf8(value: string) {
+  return (utf8Encoder ??= new TextEncoder()).encode(value);
+}
 
 export function authNamespace(client: BoardClient, board = '') {
   const ssoProof = () => ssoLinkProofBindingStore(board);
@@ -335,11 +342,9 @@ export function authNamespace(client: BoardClient, board = '') {
         if (secret !== undefined) {
           const digest = await globalThis.crypto.subtle.digest(
             'SHA-256',
-            new TextEncoder().encode(secret),
+            encodeUtf8(secret),
           );
-          browserBindingHash = Array.from(new Uint8Array(digest), (byte) =>
-            byte.toString(16).padStart(2, '0'),
-          ).join('');
+          browserBindingHash = bytesToHex(new Uint8Array(digest));
         }
         return await client.fetch<OAuthAuthorizationUrl>(
           `/auth/oauth/${provider}`,
@@ -406,11 +411,9 @@ export function authNamespace(client: BoardClient, board = '') {
         const secret = ssoProof().begin();
         const digest = await globalThis.crypto.subtle.digest(
           'SHA-256',
-          new TextEncoder().encode(secret),
+          encodeUtf8(secret),
         );
-        browserBindingHash = Array.from(new Uint8Array(digest), (byte) =>
-          byte.toString(16).padStart(2, '0'),
-        ).join('');
+        browserBindingHash = bytesToHex(new Uint8Array(digest));
       }
       return client.fetch<SsoAuthorizationUrl>(
         `/auth/sso/${encodeURIComponent(connectionId)}`,

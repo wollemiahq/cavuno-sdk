@@ -89,12 +89,29 @@ function getGraphemeSegmenter(): Intl.Segmenter | null {
   return graphemeSegmenter;
 }
 
+function isPrintableAscii(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) return false;
+  }
+  return true;
+}
+
+function normalizeSlugKey(value: string): string {
+  const lowered = value.toLowerCase();
+  return isPrintableAscii(lowered) ? lowered : lowered.normalize('NFC');
+}
+
 /**
  * Grapheme length for minChars. UTF-16 `.length` blocks single CJK/Hangul/
  * Thai/Devanagari terms (1 code unit) while allowing emoji (2). Prefer
  * `Intl.Segmenter`; fall back to code-point count.
  */
 function queryCharCount(query: string): number {
+  if (query.length === 0) return 0;
+  // Every printable ASCII code unit (0x20–0x7E) is its own grapheme cluster
+  // (excludes \r\n which forms 1 cluster). Skip Intl.Segmenter allocation.
+  if (isPrintableAscii(query)) return query.length;
   const segmenter = getGraphemeSegmenter();
   if (!segmenter) return [...query].length;
   try {
@@ -123,7 +140,7 @@ function applyExclusions(
       !(
         item.type === 'company' &&
         // NFC + toLowerCase — same keying as setExcludedCompanySlugs.
-        excluded.has(item.slug.toLowerCase().normalize('NFC'))
+        excluded.has(normalizeSlugKey(item.slug))
       ),
   );
 }
@@ -270,9 +287,7 @@ export function createSuggestController(
     setExcludedCompanySlugs(slugs: readonly string[]): void {
       if (disposed) return;
       excluded = new Set(
-        slugs
-          .map((s) => s.trim().toLowerCase().normalize('NFC'))
-          .filter(Boolean),
+        slugs.map((s) => normalizeSlugKey(s.trim())).filter(Boolean),
       );
       // Re-filter CURRENT items synchronously — no new request.
       setState({

@@ -25,11 +25,12 @@ export function isColdRule(
   messages: Message[],
   counterpartyId: string,
 ): boolean {
-  const theyReplied = messages.some(
-    (m) => m.authorBoardUserId === counterpartyId,
-  );
-  const iSent = messages.some((m) => m.authorBoardUserId !== counterpartyId);
-  return iSent && !theyReplied;
+  let iSent = false;
+  for (let i = 0; i < messages.length; i += 1) {
+    if (messages[i]!.authorBoardUserId === counterpartyId) return false;
+    iSent = true;
+  }
+  return iSent;
 }
 
 /** The id of the viewer's most recent message (the only one that shows "Seen"). */

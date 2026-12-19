@@ -1,3 +1,4 @@
+import { bytesToHex } from './hex';
 import { scopeToken } from './scope';
 
 /**
@@ -247,9 +248,7 @@ export function ssoLinkProofBindingStore(
   return {
     begin() {
       const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
-      const binding = Array.from(bytes, (value) =>
-        value.toString(16).padStart(2, '0'),
-      ).join('');
+      const binding = bytesToHex(bytes);
       const target = storage();
       if (!target)
         throw new Error(

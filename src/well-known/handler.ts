@@ -53,15 +53,21 @@ export function createWellKnownHandler(
   // Checked here, not per request: a bad folder fails at startup instead of
   // as a bare 500 the board's manifest pull can't explain.
   const basePath = checkedBasePath(config.basePath);
+  const buildBody = (routes: RouteEntry[]): string => {
+    const { manifest } = compileManifest(
+      routes,
+      config.markers,
+      config.features,
+    );
+    return serializeManifest(underBasePath(manifest, basePath));
+  };
+  let cachedStaticBody: string | undefined;
   return async (_request: Request): Promise<Response> => {
     try {
-      const routes = await resolveRoutes(config.routes);
-      const { manifest } = compileManifest(
-        routes,
-        config.markers,
-        config.features,
-      );
-      const body = serializeManifest(underBasePath(manifest, basePath));
+      const body =
+        typeof config.routes === 'function'
+          ? buildBody(await config.routes())
+          : (cachedStaticBody ??= buildBody(config.routes));
       return new Response(body, {
         status: 200,
         headers: {
@@ -74,15 +80,6 @@ export function createWellKnownHandler(
       return new Response('', { status: 500 });
     }
   };
-}
-
-async function resolveRoutes(
-  routes: WellKnownHandlerConfig['routes'],
-): Promise<RouteEntry[]> {
-  if (typeof routes === 'function') {
-    return await routes();
-  }
-  return routes;
 }
 
 /**
@@ -107,11 +104,13 @@ export function underBasePath(
 ): ManifestV1 {
   if (basePath === undefined) return manifest;
   const roles: ManifestV1['roles'] = {};
-  for (const [role, template] of Object.entries(manifest.roles) as [
-    RouteRole,
-    string,
-  ][]) {
-    roles[role] = template === '/' ? basePath : `${basePath}${template}`;
+  const keys = Object.keys(manifest.roles) as RouteRole[];
+  for (let i = 0; i < keys.length; i += 1) {
+    const role = keys[i]!;
+    const template = manifest.roles[role];
+    if (template !== undefined) {
+      roles[role] = template === '/' ? basePath : `${basePath}${template}`;
+    }
   }
   return { ...manifest, roles, basePath };
 }

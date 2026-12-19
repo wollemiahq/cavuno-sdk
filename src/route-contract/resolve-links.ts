@@ -38,6 +38,10 @@ const LAYER_ORDER: readonly ManifestLayer['source'][] = [
 
 const REQUIRED_SET: ReadonlySet<RouteRole> = new Set(REQUIRED_ROLES);
 
+const ROLE_PARAM_SETS = new Map<RouteRole, ReadonlySet<string>>(
+  ALL_ROLES.map((role) => [role, new Set(ROLE_PARAM_REGISTRY[role])]),
+);
+
 /**
  * Try to substitute registry (and only registry) tokens in `template`.
  * Returns null when any `:token` is missing/unregistered — callers must
@@ -48,11 +52,14 @@ function trySubstitute(
   role: RouteRole,
   params: Record<string, string> | undefined,
 ): string | null {
-  const registry = ROLE_PARAM_REGISTRY[role];
-  const registrySet = new Set(registry);
   const tokens = extractParamNames(template);
+  if (tokens.length === 0) return template;
 
-  for (const name of tokens) {
+  const registrySet = ROLE_PARAM_SETS.get(role);
+  if (!registrySet) return null;
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const name = tokens[i]!;
     if (!registrySet.has(name)) {
       return null;
     }
@@ -63,7 +70,8 @@ function trySubstitute(
 
   // All tokens are registry members with supplied values.
   let path = template;
-  for (const name of tokens) {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const name = tokens[i]!;
     path = path.split(`:${name}`).join(params![name]!);
   }
   return path;

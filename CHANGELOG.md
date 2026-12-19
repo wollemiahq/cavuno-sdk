@@ -3,6 +3,15 @@
 This changelog records changes that affect Board API compatibility, exported
 types, runtime behavior, or supported integration patterns.
 
+## 4.90.1 — 2026-12-19
+
+- Reduced per-request allocations and CPU overhead across hot SDK paths:
+  lazy namespace initialization on `createBoard()`, single-pass cookie parsing
+  and sitemap XML escaping, ASCII fast paths for path encoding and slug
+  normalization, single URL parsing in redirect/analytics/well-known handlers,
+  precomputed hex encoding tables for PKCE/SSO helpers, and leaner JSON-LD
+  pruning and custom-field resolution.
+
 ## 4.90.0 — 2026-12-18
 
 - Public photo gallery and document custom fields on job postings.

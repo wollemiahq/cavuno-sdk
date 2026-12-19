@@ -87,6 +87,7 @@ describe('malformed percent-escapes (client-controlled header)', () => {
   it('returns null instead of throwing URIError — the documented contract', () => {
     expect(parseSessionCookie(`${SESSION_COOKIE_NAME}=%`)).toBeNull();
     expect(parseSessionCookie(`${SESSION_COOKIE_NAME}=%E0%A4`)).toBeNull();
+    expect(parseSessionCookie(`\x01${SESSION_COOKIE_NAME}=value`)).toBeNull();
   });
 });
 

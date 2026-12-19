@@ -29,9 +29,12 @@ const MATCHER_VERSION = /^[a-z0-9-]{1,64}$/;
 const POSITION = /^[1-9][0-9]{0,2}$/;
 const MAX_POSITION = 100;
 
-function searchParamsOf(url: string | URL | URLSearchParams): URLSearchParams {
+function searchParamsOf(
+  url: string | URL | URLSearchParams,
+): URLSearchParams | null {
   if (url instanceof URLSearchParams) return url;
   if (url instanceof URL) return url.searchParams;
+  if (!url.includes('ja_alert=') && !url.includes('%')) return null;
   // A bare query (`ja_alert=…&…`, with or without `?`) is read as one.
   if (url.startsWith('?') || (!url.includes('/') && url.includes('='))) {
     return new URLSearchParams(url);
@@ -41,7 +44,7 @@ function searchParamsOf(url: string | URL | URLSearchParams): URLSearchParams {
     return new URL(url, 'https://board.invalid').searchParams;
   } catch {
     // A malformed URL is not a digest link.
-    return new URLSearchParams();
+    return null;
   }
 }
 
@@ -57,6 +60,7 @@ export function parseJobAlertClickParams(
   url: string | URL | URLSearchParams,
 ): JobAlertClickParams | null {
   const params = searchParamsOf(url);
+  if (!params) return null;
   const alertId = params.get('ja_alert') ?? '';
   const emailId = params.get('ja_email') ?? '';
   const positionRaw = params.get('ja_pos') ?? '';
@@ -86,6 +90,7 @@ export function parseJobAlertUnsubscribeParams(
   url: string | URL | URLSearchParams,
 ): JobAlertUnsubscribeParams | null {
   const params = searchParamsOf(url);
+  if (!params) return null;
   const alertId = params.get('ja_alert') ?? '';
   const emailId = params.get('ja_email') ?? '';
   if (!ID.test(alertId) || !EMAIL_ID.test(emailId)) return null;
