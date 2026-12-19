@@ -229,11 +229,13 @@ function nameEditsFor(name: string): number {
 function editDistance(a: string, b: string, limit: number): number {
   if (Math.abs(a.length - b.length) > limit) return limit + 1;
   let twoBack: number[] = [];
-  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  const bLen = b.length;
+  let previous = new Array<number>(bLen + 1);
+  for (let j = 0; j <= bLen; j += 1) previous[j] = j;
   for (let i = 1; i <= a.length; i++) {
     const current = [i];
     let rowMin = i;
-    for (let j = 1; j <= b.length; j++) {
+    for (let j = 1; j <= bLen; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       let value = Math.min(
         previous[j]! + 1,
@@ -250,8 +252,13 @@ function editDistance(a: string, b: string, limit: number): number {
     twoBack = previous;
     previous = current;
   }
-  return previous[b.length]!;
+  return previous[bLen]!;
 }
+
+const PARSED_COMMON_DOMAINS = COMMON_DOMAINS.map((candidate) => {
+  const [name, tld] = splitDomain(candidate);
+  return { candidate, name, tld, limit: nameEditsFor(name) };
+});
 
 /**
  * The address with its domain corrected when the domain looks like a typo
@@ -284,13 +291,12 @@ export function suggestEmailAddress(email: string): string | null {
   const keepTld = REAL_TLDS.has(typedTld);
   let best: string | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (const candidate of COMMON_DOMAINS) {
-    const [name, tld] = splitDomain(candidate);
+  for (let i = 0; i < PARSED_COMMON_DOMAINS.length; i += 1) {
+    const { candidate, name, tld, limit } = PARSED_COMMON_DOMAINS[i]!;
     // A real top-level domain stays; a mistyped one is one edit at most.
     if (keepTld && tld !== typedTld) continue;
     const tldDistance = keepTld ? 0 : editDistance(typedTld, tld, 1);
     if (tldDistance > 1) continue;
-    const limit = nameEditsFor(name);
     const nameDistance = editDistance(typedName, name, limit);
     if (nameDistance > limit) continue;
     if (nameDistance + tldDistance < bestDistance) {

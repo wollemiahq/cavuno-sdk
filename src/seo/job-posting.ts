@@ -357,6 +357,16 @@ function toIsoDate(value: string | null): string | null {
   return date.toISOString();
 }
 
+function keepJsonLdEntry(entry: unknown): boolean {
+  if (entry == null) return false;
+  if (Array.isArray(entry)) return entry.length > 0;
+  if (typeof entry === 'object') {
+    for (const _ in entry as Record<string, unknown>) return true;
+    return false;
+  }
+  return true;
+}
+
 function pruneJsonLd(value: unknown): unknown {
   if (value === WORLDWIDE_APPLICANT_LOCATIONS_SENTINEL) {
     // Already clean non-empty { '@type': 'Country', name: code } entries —
@@ -364,22 +374,24 @@ function pruneJsonLd(value: unknown): unknown {
     // returning fresh objects for caller mutation safety.
     return buildWorldwideApplicantLocations();
   }
-  const keep = (entry: unknown) => {
-    if (entry == null) return false;
-    if (Array.isArray(entry)) return entry.length > 0;
-    if (typeof entry === 'object')
-      return Object.keys(entry as Record<string, unknown>).length > 0;
-    return true;
-  };
-
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
   if (Array.isArray(value)) {
-    return value.map((entry) => pruneJsonLd(entry)).filter(keep);
+    const out: unknown[] = [];
+    for (let i = 0; i < value.length; i += 1) {
+      const pruned = pruneJsonLd(value[i]);
+      if (keepJsonLdEntry(pruned)) out.push(pruned);
+    }
+    return out;
   }
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .map(([key, entry]) => [key, pruneJsonLd(entry)] as const)
-      .filter(([, entry]) => keep(entry));
-    return Object.fromEntries(entries);
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  const out: Record<string, unknown> = {};
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!;
+    const pruned = pruneJsonLd(record[key]);
+    if (keepJsonLdEntry(pruned)) out[key] = pruned;
   }
-  return value;
+  return out;
 }

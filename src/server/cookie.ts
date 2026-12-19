@@ -23,20 +23,28 @@ export function buildClearCookie(name: string): string {
 /** Extract one cookie's decoded value from a `Cookie` header, or null. */
 export function readCookie(header: string | null, name: string): string | null {
   if (!header) return null;
-  const pair = header
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`));
-  if (!pair) return null;
-  const raw = pair.slice(name.length + 1);
-  if (!raw) return null;
-  // The value is a client-controlled header: a malformed percent-escape
-  // ("%", truncated multi-byte) makes decodeURIComponent throw URIError.
-  // The codec contract is malformed → null (signed out), never a crash.
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return null;
+  const prefix = `${name}=`;
+  const len = header.length;
+  let pos = 0;
+  while (pos < len) {
+    let end = header.indexOf(';', pos);
+    if (end === -1) end = len;
+    const part = header.slice(pos, end).trim();
+    if (part.startsWith(prefix)) {
+      const raw = part.slice(prefix.length);
+      if (!raw) return null;
+      if (!raw.includes('%')) return raw;
+      // The value is a client-controlled header: a malformed percent-escape
+      // ("%", truncated multi-byte) makes decodeURIComponent throw URIError.
+      // The codec contract is malformed → null (signed out), never a crash.
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return null;
+      }
+    }
+    pos = end + 1;
   }
+  return null;
 }
 export { scopeToken as cookieScope } from '../scope';

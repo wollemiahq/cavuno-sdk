@@ -1,4 +1,4 @@
-import { defineConfig } from 'tsup';
+import { defineConfig } from 'tsdown';
 
 const isomorphicEntries = {
   index: 'src/index.ts',
@@ -21,37 +21,20 @@ const isomorphicEntries = {
 export default defineConfig([
   // Isomorphic core + helper subpaths — platform-neutral, dual
   // ESM+CJS, zero deps. Each helper is its own entry so consumers (and
-  // bundlers) pull only the domain they import.
-  //
-  // ESM and CJS are separate tsup configs so splitting applies to ESM only.
-  // tsup v8 still emits CJS chunks when `splitting: true` is set on a dual
-  // format build; CJS consumers must keep the previous single-file shape.
+  // bundlers) pull only the domain they import, with shared helpers split into
+  // chunks so selective imports (e.g. `@cavuno/board/paths`) stay tree-shakeable.
   {
     entry: isomorphicEntries,
-    format: ['esm'],
+    format: ['esm', 'cjs'],
     dts: true,
     platform: 'neutral',
+    target: 'es2022',
     outDir: 'dist',
     clean: false,
-    // Shared modules (e.g. salary formatters re-exported from both `format`
-    // and `seo`) become separate chunks so a selective import of
-    // `formatSalaryStatRange` does not pull the job-posting country catalog.
-    splitting: true,
+    fixedExtension: false,
     sourcemap: false,
     minify: false,
-  },
-  {
-    entry: isomorphicEntries,
-    format: ['cjs'],
-    // Emit `.d.ts` for the require condition in package exports; the ESM
-    // config above emits `.d.mts`. Both are required by the dual export map.
-    dts: true,
-    platform: 'neutral',
-    outDir: 'dist',
-    clean: false,
-    splitting: false,
-    sourcemap: false,
-    minify: false,
+    checks: { legacyCjs: false },
   },
   // Browser-global build for classic <script> consumers. This is a separate,
   // self-contained artifact: npm consumers continue to use the tree-shakeable
@@ -65,14 +48,15 @@ export default defineConfig([
     platform: 'browser',
     target: 'es2020',
     outDir: 'dist',
-    // tsup otherwise appends `.global.js` for IIFE output. The published CDN
-    // URL is an explicit, stable `.js` path.
-    outExtension: () => ({ js: '.js' }),
+    // Keep the published CDN URL at an explicit, stable `.js` path.
     clean: false,
-    splitting: false,
     dts: false,
     sourcemap: false,
     minify: true,
+    outputOptions: {
+      entryFileNames: '[name].js',
+      codeSplitting: false,
+    },
   },
   // Types-only manifest shapes for the `./skills/types` subpath export —
   // isomorphic, no imports at all. A dedicated subpath is deliberate: the
@@ -85,59 +69,81 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     platform: 'neutral',
+    target: 'es2022',
     outDir: 'dist',
     clean: false,
-    splitting: false,
+    fixedExtension: false,
     sourcemap: false,
     minify: false,
+    checks: { legacyCjs: false },
+    outputOptions: {
+      codeSplitting: false,
+    },
   },
   // Node-only skill-corpus loader for the `./skills` subpath export.
-  // `shims: true` gives the CJS output a real `import.meta.url`
-  // (esbuild otherwise stubs it to `{}`, breaking the require() path).
+  // `shims: true` ensures CJS/ESM path shims work cleanly across both formats.
   {
     entry: { skills: 'src/skills.ts' },
     format: ['esm', 'cjs'],
-    dts: { resolve: true },
+    dts: true,
     tsconfig: './tsconfig.node.json',
     platform: 'node',
     target: 'node20',
     outDir: 'dist',
     clean: false,
+    fixedExtension: false,
     shims: true,
-    splitting: false,
     sourcemap: false,
     minify: false,
+    checks: { legacyCjs: false },
+    outputOptions: {
+      codeSplitting: false,
+    },
   },
   // Node-only programmatic doctor surface (`./doctor`) — 's
   // verification port wraps runDoctor for structured results.
   {
     entry: { doctor: 'src/doctor/index.ts' },
     // Bundle the build-time HTML parser; the published SDK has no runtime dependencies.
-    noExternal: ['parse5', 'entities'],
+    deps: {
+      alwaysBundle: ['parse5', 'entities'],
+      onlyBundle: false,
+    },
     format: ['esm', 'cjs'],
-    dts: { resolve: true },
+    dts: true,
     tsconfig: './tsconfig.node.json',
     platform: 'node',
     target: 'node20',
     outDir: 'dist',
     clean: false,
+    fixedExtension: false,
     shims: true,
-    splitting: false,
     sourcemap: false,
     minify: false,
+    checks: { legacyCjs: false },
+    outputOptions: {
+      codeSplitting: false,
+    },
   },
   // Node-only `setup` CLI bin (ESM, executable shebang).
   {
     entry: { bin: 'src/bin.ts' },
-    noExternal: ['parse5', 'entities'],
+    deps: {
+      alwaysBundle: ['parse5', 'entities'],
+      onlyBundle: false,
+    },
     format: ['esm'],
+    dts: false,
     platform: 'node',
     target: 'node20',
     outDir: 'dist',
     banner: { js: '#!/usr/bin/env node' },
     clean: false,
-    splitting: false,
+    fixedExtension: false,
     sourcemap: false,
     minify: false,
+    outputOptions: {
+      codeSplitting: false,
+    },
   },
 ]);

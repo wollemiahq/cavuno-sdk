@@ -154,7 +154,7 @@ export function formatDate(
 export function formatPublishedRelativeDate(
   locale: string,
   value: string | number | null,
-  referenceNowMs = Date.now(),
+  referenceNowMs?: number,
 ): string | null {
   if (!value) return null;
   const parsed = new Date(value);
@@ -163,7 +163,7 @@ export function formatPublishedRelativeDate(
   const normalized = normalizeLocale(locale);
   if (!normalized) return null;
 
-  const diff = referenceNowMs - parsed.getTime();
+  const diff = (referenceNowMs ?? Date.now()) - parsed.getTime();
   const absDiff = Math.abs(diff);
 
   if (absDiff < MINUTE_MS) {

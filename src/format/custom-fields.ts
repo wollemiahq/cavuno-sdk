@@ -37,24 +37,53 @@ export type CustomFieldDisplayEntry =
   | { key: string; label: string; kind: 'image_gallery'; urls: string[] }
   | { key: string; label: string; kind: 'multi_select'; values: string[] };
 
-function isMediaUrl(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
+function parseMediaUrl(value: unknown): URL | null {
+  if (typeof value !== 'string') return null;
   try {
-    const { protocol } = new URL(value);
-    return protocol === 'https:' || protocol === 'http:';
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function isMediaUrl(value: unknown): value is string {
+  return parseMediaUrl(value) !== null;
 }
 
 function resolveMultiSelectLabels(
   def: CustomFieldDefinition,
   raw: unknown,
 ): string[] | null {
-  if (!Array.isArray(raw) || raw.length === 0) return null;
-  const labels = raw
-    .map((key) => def.options?.find((o) => o.key === key)?.label)
-    .filter((label): label is string => Boolean(label));
+  if (!Array.isArray(raw) || raw.length === 0 || !def.options?.length) {
+    return null;
+  }
+  const options = def.options;
+  let optionMap: Map<string, string> | undefined;
+  if (raw.length > 1 && options.length > 4) {
+    optionMap = new Map<string, string>();
+    for (let i = 0; i < options.length; i += 1) {
+      const opt = options[i]!;
+      if (!optionMap.has(opt.key)) optionMap.set(opt.key, opt.label);
+    }
+  }
+  const labels: string[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const key = raw[i];
+    if (typeof key !== 'string') continue;
+    let label: string | undefined;
+    if (optionMap) {
+      label = optionMap.get(key);
+    } else {
+      for (let j = 0; j < options.length; j += 1) {
+        if (options[j]!.key === key) {
+          label = options[j]!.label;
+          break;
+        }
+      }
+    }
+    if (label) labels.push(label);
+  }
   return labels.length > 0 ? labels : null;
 }
 
@@ -94,14 +123,21 @@ export function resolveCustomFieldDisplay(
     const raw = values?.[def.key];
 
     if (def.type === 'file') {
-      if (!isMediaUrl(raw)) continue;
+      if (typeof raw !== 'string') continue;
+      const parsedUrl = parseMediaUrl(raw);
+      if (!parsedUrl) continue;
+      const slash = parsedUrl.pathname.lastIndexOf('/');
+      const segment =
+        slash >= 0 ? parsedUrl.pathname.slice(slash + 1) : parsedUrl.pathname;
       let filename: string;
-      try {
-        filename = decodeURIComponent(
-          new URL(raw).pathname.split('/').pop() ?? '',
-        );
-      } catch {
-        continue;
+      if (!segment.includes('%')) {
+        filename = segment;
+      } else {
+        try {
+          filename = decodeURIComponent(segment);
+        } catch {
+          continue;
+        }
       }
       if (filename.trim()) {
         entries.push({

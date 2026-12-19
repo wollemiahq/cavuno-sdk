@@ -100,32 +100,61 @@ export interface ListingFilters {
 
 const SENIORITY_LOOKUP: ReadonlySet<string> = new Set(SENIORITIES);
 
+const NON_ASCII_RE = /[^\x00-\x7f]/;
+
+function normalizeFilterToken(value: string): string {
+  const lowered = value.trim().toLowerCase();
+  return NON_ASCII_RE.test(lowered) ? lowered.normalize('NFC') : lowered;
+}
+
+/**
+ * Parse a small bounded token list (`max <= 10`) from an array or
+ * comma-string: trim, lowercase, optional NFC, drop empties/unknowns,
+ * dedupe preserving order. Because `max <= 10`, linear `includes` avoids
+ * allocating a `Set` at any length.
+ */
+function parseTokenList<T extends string>(
+  raw: unknown,
+  max: number,
+  allow?: ReadonlySet<string>,
+): T[] | undefined {
+  if (typeof raw === 'string') {
+    if (!raw) return undefined;
+    if (!raw.includes(',')) {
+      const normalized = normalizeFilterToken(raw);
+      return normalized && (!allow || allow.has(normalized))
+        ? [normalized as T]
+        : undefined;
+    }
+  } else if (!Array.isArray(raw) || raw.length === 0) {
+    return undefined;
+  }
+
+  const values = Array.isArray(raw) ? raw : raw.split(',');
+  const result: T[] = [];
+  for (let i = 0; i < values.length; i += 1) {
+    const value = values[i];
+    if (typeof value !== 'string') continue;
+    // NFC so café (NFC) and café (NFD) dedupe to one key. toLowerCase (not
+    // toLocaleLowerCase) is correct — these are identifiers, not display.
+    const normalized = normalizeFilterToken(value);
+    if (!normalized) continue;
+    if (allow && !allow.has(normalized)) continue;
+    if (result.includes(normalized as T)) continue;
+    result.push(normalized as T);
+    if (result.length >= max) break;
+  }
+
+  return result.length > 0 ? result : undefined;
+}
+
 /**
  * Normalise raw seniority input — an array (repeated params) or a
  * comma-string (hand-typed URL) — to valid levels, with the hosted
  * semantics: trim, lowercase, drop unknowns, dedupe preserving order.
  */
 export function parseSeniority(raw: unknown): Seniority[] | undefined {
-  const values = Array.isArray(raw)
-    ? raw
-    : typeof raw === 'string' && raw
-      ? raw.split(',')
-      : [];
-
-  const result: Seniority[] = [];
-  const seen = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    // NFC so café (NFC) and café (NFD) are one Set key. toLowerCase (not
-    // toLocaleLowerCase) is correct — these are identifiers, not display.
-    const normalized = value.trim().toLowerCase().normalize('NFC');
-    if (!normalized || seen.has(normalized)) continue;
-    if (!SENIORITY_LOOKUP.has(normalized)) continue;
-    seen.add(normalized);
-    result.push(normalized as Seniority);
-  }
-
-  return result.length > 0 ? result : undefined;
+  return parseTokenList<Seniority>(raw, SENIORITIES.length, SENIORITY_LOOKUP);
 }
 
 /**
@@ -135,7 +164,7 @@ export function parseSeniority(raw: unknown): Seniority[] | undefined {
  * (the wire max; keep FIRST 10). Open value set (no vocabulary).
  */
 export function parseCompany(raw: unknown): string[] | undefined {
-  return parseSlugList(raw, COMPANY_SLUG_MAX);
+  return parseTokenList(raw, COMPANY_SLUG_MAX);
 }
 
 /**
@@ -144,30 +173,7 @@ export function parseCompany(raw: unknown): string[] | undefined {
  * empties, dedupe preserving order, cap at 10 (the wire max; keep FIRST 10).
  */
 export function parseCategory(raw: unknown): string[] | undefined {
-  return parseSlugList(raw, CATEGORY_SLUG_MAX);
-}
-
-function parseSlugList(raw: unknown, max: number): string[] | undefined {
-  const values = Array.isArray(raw)
-    ? raw
-    : typeof raw === 'string' && raw
-      ? raw.split(',')
-      : [];
-
-  const result: string[] = [];
-  const seen = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    // NFC so café (NFC) and café (NFD) are one Set key. toLowerCase (not
-    // toLocaleLowerCase) is correct — these are identifiers, not display.
-    const normalized = value.trim().toLowerCase().normalize('NFC');
-    if (!normalized || seen.has(normalized)) continue;
-    seen.add(normalized);
-    result.push(normalized);
-    if (result.length >= max) break;
-  }
-
-  return result.length > 0 ? result : undefined;
+  return parseTokenList(raw, CATEGORY_SLUG_MAX);
 }
 
 /**
