@@ -371,10 +371,10 @@ function scoreOptionalTextFile(options: {
   path: string;
   seo: BoardSeoSnapshot | null | undefined;
   configured: string | null | undefined;
-  probed: { ok: boolean; status: number; body: string };
+  probed: { ok: boolean; status: number; body: string } | null;
 }): CheckResult {
   const { make, label, path, seo, probed } = options;
-  if (seo == null) {
+  if (seo == null || probed == null) {
     return make('skip', 'board seo not fetched');
   }
 
@@ -529,6 +529,7 @@ export async function runReadProbes(
   frontendUrl: string,
   seo?: BoardSeoSnapshot | null,
   env?: DoctorEnv,
+  prefetchedBoard?: { ok: boolean; status: number; body: string } | null,
 ): Promise<CheckResult[]> {
   const base = frontendUrl.replace(/\/$/, '');
 
@@ -545,8 +546,9 @@ export async function runReadProbes(
   );
   const sitemap = await probeSitemap(fetchImpl, base);
   const robots = await probe(fetchImpl, `${base}/robots.txt`);
-  const adsTxt = await probe(fetchImpl, `${base}/ads.txt`);
-  const indexNow = await probe(fetchImpl, `${base}/indexnow-key.txt`);
+  const adsTxt = seo != null ? await probe(fetchImpl, `${base}/ads.txt`) : null;
+  const indexNow =
+    seo != null ? await probe(fetchImpl, `${base}/indexnow-key.txt`) : null;
   const oauthCallback = {
     google: await probe(
       fetchImpl,
@@ -559,14 +561,16 @@ export async function runReadProbes(
   };
   const localizedUrls = await probeLocalizedUrls(fetchImpl, base, manifest);
 
-  // Both checks use the same board response, so adding attribution adds no API round trip.
+  // Reuse the tier-1 board probe when available; both checks use the same
+  // board response, so adding attribution adds no API round trip.
   const board =
-    env?.apiUrl && env.boardKey
+    prefetchedBoard ??
+    (env?.apiUrl && env.boardKey
       ? await probe(
           fetchImpl,
           `${apiBase(env.apiUrl)}/v1/boards/${encodeURIComponent(env.boardKey)}`,
         )
-      : null;
+      : null);
   const boardIdentity = scoreBoardIdentity(
     board,
     robots.ok ? robots.body : null,
