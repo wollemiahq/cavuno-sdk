@@ -31,16 +31,36 @@ const SKIP_DIR_NAMES = new Set([
 
 function walkFiles(root: string, out: string[]): void {
   if (!existsSync(root)) return;
-  for (const entry of readdirSync(root)) {
-    if (SKIP_DIR_NAMES.has(entry)) continue;
-    const full = join(root, entry);
-    const st = statSync(full);
-    if (st.isDirectory()) {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const name = entry.name;
+    if (SKIP_DIR_NAMES.has(name)) continue;
+    const full = join(root, name);
+    if (entry.isDirectory()) {
       walkFiles(full, out);
       continue;
     }
-    if (SOURCE_EXT.test(entry) && !TEST_FILE.test(entry)) {
-      out.push(full);
+    if (entry.isFile()) {
+      if (SOURCE_EXT.test(name) && !TEST_FILE.test(name)) {
+        out.push(full);
+      }
+      continue;
+    }
+    if (entry.isSymbolicLink()) {
+      let st;
+      try {
+        st = statSync(full);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        walkFiles(full, out);
+      } else if (
+        st.isFile() &&
+        SOURCE_EXT.test(name) &&
+        !TEST_FILE.test(name)
+      ) {
+        out.push(full);
+      }
     }
   }
 }
