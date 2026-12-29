@@ -29,6 +29,60 @@ export async function probe(
   }
 }
 
+/**
+ * Read at most `maxBytes` from the response body and cancel the remainder.
+ * Avoids buffering multi-megabyte documents (such as `/v1/openapi.json`) when
+ * only a leading structural check is needed.
+ */
+export async function probePrefix(
+  fetchImpl: typeof fetch,
+  url: string,
+  maxBytes = 4096,
+): Promise<{ ok: boolean; status: number; body: string }> {
+  try {
+    const response = await fetchImpl(url, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      return {
+        ok: response.ok,
+        status: response.status,
+        body: (await response.text()).slice(0, maxBytes),
+      };
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let collected = '';
+    let bytesRead = 0;
+    try {
+      while (bytesRead < maxBytes) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        const remaining = maxBytes - bytesRead;
+        const slice =
+          value.byteLength > remaining ? value.subarray(0, remaining) : value;
+        collected += decoder.decode(slice, { stream: true });
+        bytesRead += slice.byteLength;
+      }
+      collected += decoder.decode();
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+    return {
+      ok: response.ok,
+      status: response.status,
+      body: collected,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 0,
+      body: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 /** One hop, redirects not followed: the status and `Location` as sent. */
 export async function probeHop(
   fetchImpl: typeof fetch,
