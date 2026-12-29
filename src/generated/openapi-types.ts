@@ -4738,6 +4738,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/boards/{identifier}/salaries/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List pay by job title
+         * @description Typical hourly and yearly pay for the board's job titles, as employers posted it, ranked by sample size. Hourly and yearly pay are separate figures and never converted into each other, so a title paid only by the hour is listed here even when `/salaries/titles` leaves it out. Each company counts once however many jobs it posts, and a figure needs at least 4 jobs from 3 named companies in the last 24 months. Internships, contract and temporary jobs, weekly and daily pay, and amounts far outside the board's normal range are left out. Titles with neither figure are not listed. Pass `locale` for board-language names + canonical slugs. Full list, not paginated.
+         */
+        get: operations["listBoardSalariesPay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/boards/{identifier}/salaries/skills": {
         parameters: {
             query?: never;
@@ -10847,6 +10867,42 @@ export interface components {
             locations: components["schemas"]["SalaryLocationIndexItem"][];
             /** @description Whether this salary page is worth indexing. `false` for a thin page (few job postings) or a page for a title the board has excluded from search indexing. When `false`, render `<meta name="robots" content="noindex, follow">`; the page still renders and its links stay followable. The board sitemap lists only indexable salary pages. */
             indexable: boolean;
+        };
+        TitlePayItem: {
+            /** @enum {string} */
+            object: "title_pay";
+            slug: string;
+            name: string;
+            /** @description ISO 3166-1 alpha-2 code of the country the figures are for: the one most of the board's jobs with pay are in. The same on every item. */
+            countryCode: string;
+            /** @description ISO 4217 code of the amounts: the currency most jobs in that country are posted in. Amounts are never converted, so this can differ from the board's salary currency. The same on every item. */
+            currency: string;
+            /** @description Pay per hour, from jobs posted with hourly pay. `null` when too few jobs or companies post it. */
+            hour: {
+                /** @description What the middle employer offers: half offer more, half less. */
+                median: number;
+                /** @description A quarter of employers offer less than this. */
+                percentile25: number;
+                /** @description A quarter of employers offer more than this. */
+                percentile75: number;
+                /** @description Job postings the figure is based on. */
+                jobCount: number;
+                /** @description Named companies behind those postings. Confidential postings count toward the figure and `jobCount`, not here. */
+                companyCount: number;
+            } | null;
+            /** @description Pay per year, from jobs posted with yearly or monthly pay (a month counts twelve times). `null` when too few jobs or companies post it. */
+            year: {
+                /** @description What the middle employer offers: half offer more, half less. */
+                median: number;
+                /** @description A quarter of employers offer less than this. */
+                percentile25: number;
+                /** @description A quarter of employers offer more than this. */
+                percentile75: number;
+                /** @description Job postings the figure is based on. */
+                jobCount: number;
+                /** @description Named companies behind those postings. Confidential postings count toward the figure and `jobCount`, not here. */
+                companyCount: number;
+            } | null;
         };
         TitleSalaryDetail: {
             /** @enum {string} */
@@ -27781,6 +27837,48 @@ export interface operations {
                 };
             };
             /** @description Public board not found, or no salary data for this place. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBoardSalariesPay: {
+        parameters: {
+            query?: {
+                /** @description Board language code (e.g. `de`). Defaults to `en` (identity). Overlays board-language names + canonical slugs on the response. */
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Board identifier, prefix-discriminated: the board slug (mutable), a `boards_…` board ID (immutable), or a `pk_…` publishable key (immutable, revocable). Headless frontends should bind to `boards_…` or `pk_…` — slugs can be renamed by the operator. */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        object: "list";
+                        url: string;
+                        hasMore: boolean;
+                        nextCursor: string | null;
+                        data: components["schemas"]["TitlePayItem"][];
+                    };
+                };
+            };
+            /** @description Public board not found, or the board is private. */
             404: {
                 headers: {
                     [name: string]: unknown;
