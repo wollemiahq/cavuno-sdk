@@ -18,6 +18,9 @@ export type SalaryCompany = Schemas['SalaryCompanyIndexItem'];
 /** A job title on the `/salaries/titles` index. */
 export type SalaryTitle = Schemas['SalaryTitleIndexItem'];
 
+/** A job title's typical hourly and yearly pay, as posted. */
+export type TitlePay = Schemas['TitlePayItem'];
+
 /** A skill on the `/salaries/skills` index. */
 export type SalarySkill = Schemas['SalarySkillIndexItem'];
 

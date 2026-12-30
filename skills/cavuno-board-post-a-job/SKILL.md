@@ -74,6 +74,8 @@ When a collection definition has `allowOverrides`, the employer job form can giv
 const created = await board.me.companies.jobs.create('acme', {
   title: 'Head chef',
   description: 'Run the kitchen.',
+  remoteOption: 'on_site',
+  officeLocations: [{ locationId: kitchenLocationId }],
   collectionValues: { benefits: [annualLeaveId] },
   collectionOverrides: [
     { fieldKey: 'benefits', recordId: annualLeaveId, title: 'Unlimited PTO' },

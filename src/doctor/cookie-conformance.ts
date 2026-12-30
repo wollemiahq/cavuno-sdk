@@ -282,26 +282,33 @@ export function hasGeneratedBanner(text: string): boolean {
 }
 
 function walkSourceFiles(dir: string, out: string[]): void {
-  let entries: string[];
+  let entries;
   try {
-    entries = readdirSync(dir);
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
     return;
   }
-  for (const name of entries) {
+  for (const entry of entries) {
+    const name = entry.name;
     if (name === 'node_modules' || name.startsWith('.')) continue;
     if (GENERATED_DIRS.has(name) || GENERATED_FILE.test(name)) continue;
     const full = join(dir, name);
-    let st;
-    try {
-      st = statSync(full);
-    } catch {
-      continue;
-    }
-    if (st.isDirectory()) {
+    if (entry.isDirectory()) {
       walkSourceFiles(full, out);
-    } else if (st.isFile() && SOURCE_EXT.test(name)) {
-      out.push(full);
+    } else if (entry.isFile()) {
+      if (SOURCE_EXT.test(name)) out.push(full);
+    } else if (entry.isSymbolicLink()) {
+      let st;
+      try {
+        st = statSync(full);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        walkSourceFiles(full, out);
+      } else if (st.isFile() && SOURCE_EXT.test(name)) {
+        out.push(full);
+      }
     }
   }
 }
@@ -350,6 +357,10 @@ function checkCookieSourceText(
   }
   const findings: string[] = [];
   for (const { path, text } of files) {
+    // Cheap whole-file pre-check: an offending sink requires both a cookie
+    // sink and a `domain=` attribute, so files lacking either substring
+    // cannot produce a finding and skip line-splitting / comment stripping.
+    if (!/domain/i.test(text) || !/cookie/i.test(text)) continue;
     // Generated output the consumer cannot fix — see the module header.
     if (hasGeneratedBanner(text)) continue;
     const lines = text.split(/\r?\n/);
