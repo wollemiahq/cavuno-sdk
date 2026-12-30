@@ -135,12 +135,13 @@ function postCollectJson(
     ...(sessionId ? { sessionId } : {}),
   });
 
+  // Use CORS-safelisted text/plain + JSON body (with publishableKey in body)
+  // so cross-origin beacons avoid a serial CORS OPTIONS preflight and keepalive
+  // requests survive page unload cleanly.
   void fetch(state.collectUrl, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${state.publishableKey}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
+      'Content-Type': 'text/plain;charset=UTF-8',
     },
     body,
     keepalive: true,
@@ -318,12 +319,12 @@ export function recordConsent(input: RecordConsentInput): void {
       resolveDefaultCollectUrl(),
   );
 
+  // CORS-simple request: publishableKey travels in the JSON body so
+  // cross-origin consent beacons skip the CORS OPTIONS preflight.
   void fetch(collectUrl, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${publishableKey}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
+      'Content-Type': 'text/plain;charset=UTF-8',
     },
     body: JSON.stringify({
       publishableKey,

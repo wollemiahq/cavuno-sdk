@@ -304,8 +304,8 @@ Finish only after every applicable check passes:
   back to `DEFAULT_SORT`, and passes no invalid value to the SDK.
 - The seniority control has all eight localized levels and supports multiple
   selections.
-- The employment control has five options; the sort control has exactly
-  relevance, newest, and salary high.
+- The employment control has five options; the sort control offers
+  relevance, newest, and salary high, plus distance once a location is set.
 - Category and skill filtering sends `sourceSlug`, while links use
   `canonicalSlug`.
 - `/jobs?category=engineering,design` sends
