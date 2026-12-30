@@ -11,7 +11,7 @@ import {
   type DoctorSummary,
 } from './checks';
 import { checkCookieCodecConformance } from './cookie-conformance';
-import { probe } from './probe';
+import { probe, probePrefix } from './probe';
 import { runReadProbes, skipReadProbes, type BoardSeoSnapshot } from './read';
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -55,7 +55,10 @@ async function checkApiReachable(
   // api.cavuno.com serves /v1 directly, the marketing host serves it
   // behind the /api prefix that apiBase preserves. One probe, exactly
   // where the client would resolve it.
-  const result = await probe(fetchImpl, `${apiBase(apiUrl)}/v1/openapi.json`);
+  const result = await probePrefix(
+    fetchImpl,
+    `${apiBase(apiUrl)}/v1/openapi.json`,
+  );
   if (!result.ok) {
     return STATIC_API(
       'fail',
@@ -63,11 +66,10 @@ async function checkApiReachable(
     );
   }
   // Shape check, not just HTTP 200 — captive portals and ISP filters serve
-  // 200 block pages (seen live on this project's own dev network).
-  try {
-    const parsed = JSON.parse(result.body) as { openapi?: unknown };
-    if (typeof parsed.openapi !== 'string') throw new Error('not a spec');
-  } catch {
+  // 200 block pages (seen live on this project's own dev network). Read only
+  // the leading prefix rather than buffering/parsing the full ~2 MB spec.
+  const trimmed = result.body.trimStart();
+  if (!trimmed.startsWith('{') || !/"openapi"\s*:\s*"[^"]+"/.test(trimmed)) {
     return STATIC_API(
       'fail',
       'endpoint returned 200 but not an OpenAPI document — proxy or captive portal in the way?',
@@ -88,27 +90,39 @@ async function checkApiReachable(
 async function checkBoardResolves(
   fetchImpl: typeof fetch,
   env: DoctorEnv,
-): Promise<CheckResult> {
-  const result = await probe(
+): Promise<{
+  result: CheckResult;
+  boardProbe: { ok: boolean; status: number; body: string };
+}> {
+  const boardProbe = await probe(
     fetchImpl,
     `${apiBase(env.apiUrl!)}/v1/boards/${encodeURIComponent(env.boardKey!)}`,
   );
-  if (!result.ok) {
-    return STATIC_BOARD(
-      'fail',
-      `board did not resolve for this key (HTTP ${result.status}) — revoked or wrong key?`,
-    );
+  if (!boardProbe.ok) {
+    return {
+      result: STATIC_BOARD(
+        'fail',
+        `board did not resolve for this key (HTTP ${boardProbe.status}) — revoked or wrong key?`,
+      ),
+      boardProbe,
+    };
   }
   try {
-    const parsed = JSON.parse(result.body) as unknown;
+    const parsed = JSON.parse(boardProbe.body) as unknown;
     if (typeof parsed !== 'object' || parsed === null) throw new Error('shape');
   } catch {
-    return STATIC_BOARD(
-      'fail',
-      'board endpoint returned 200 but not JSON — proxy or captive portal in the way?',
-    );
+    return {
+      result: STATIC_BOARD(
+        'fail',
+        'board endpoint returned 200 but not JSON — proxy or captive portal in the way?',
+      ),
+      boardProbe,
+    };
   }
-  return STATIC_BOARD('pass', 'publishable key resolves the board');
+  return {
+    result: STATIC_BOARD('pass', 'publishable key resolves the board'),
+    boardProbe,
+  };
 }
 
 /**
@@ -212,22 +226,34 @@ export async function runDoctor(options: RunDoctorOptions): Promise<DoctorRun> {
   // Every tier-1 check appears in the results — blocked checks SKIP
   // loudly rather than silently vanishing from the report.
   const envOk = envResults.every((r) => r.status === 'pass');
-  if (env.apiUrl) {
-    const api = await checkApiReachable(fetchImpl, env.apiUrl);
+  let seo: BoardSeoSnapshot | null = null;
+  let prefetchedBoard: { ok: boolean; status: number; body: string } | null =
+    null;
+
+  if (envOk) {
+    // Run the 3 independent Cavuno API reads concurrently (no tenant isolate contention).
+    const [api, boardCheck, seoSnapshot] = await Promise.all([
+      checkApiReachable(fetchImpl, env.apiUrl),
+      checkBoardResolves(fetchImpl, env),
+      fetchBoardSeo(fetchImpl, env),
+    ]);
     results.push(
       api ?? STATIC_API('skip', 'API URL malformed — fix env.api-url first'),
     );
-  } else {
-    results.push(STATIC_API('skip', 'PUBLIC_CAVUNO_API_URL not set'));
-  }
-  let seo: BoardSeoSnapshot | null = null;
-  if (envOk) {
-    const boardResult = await checkBoardResolves(fetchImpl, env);
-    results.push(boardResult);
-    if (boardResult.status === 'pass') {
-      seo = await fetchBoardSeo(fetchImpl, env);
+    results.push(boardCheck.result);
+    prefetchedBoard = boardCheck.boardProbe;
+    if (boardCheck.result.status === 'pass') {
+      seo = seoSnapshot;
     }
   } else {
+    if (env.apiUrl) {
+      const api = await checkApiReachable(fetchImpl, env.apiUrl);
+      results.push(
+        api ?? STATIC_API('skip', 'API URL malformed — fix env.api-url first'),
+      );
+    } else {
+      results.push(STATIC_API('skip', 'PUBLIC_CAVUNO_API_URL not set'));
+    }
     results.push(STATIC_BOARD('skip', 'env checks failed — fix them first'));
   }
   const projectRoot = options.projectRoot ?? process.cwd();
@@ -240,7 +266,13 @@ export async function runDoctor(options: RunDoctorOptions): Promise<DoctorRun> {
   // ── : read probes against the tenant's frontend ────────────────
   results.push(
     ...(options.frontendUrl
-      ? await runReadProbes(fetchImpl, options.frontendUrl, seo, env)
+      ? await runReadProbes(
+          fetchImpl,
+          options.frontendUrl,
+          seo,
+          env,
+          prefetchedBoard,
+        )
       : skipReadProbes('no --frontend <url> given')),
   );
 

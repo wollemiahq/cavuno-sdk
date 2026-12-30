@@ -1,4 +1,3 @@
-import { runDoctor } from './doctor/run';
 import { runSetup } from './setup/run';
 
 // Deterministic two-verb CLI, zero runtime deps, argv parsed by hand:
@@ -10,6 +9,13 @@ import { runSetup } from './setup/run';
 async function doctor(argv: string[]): Promise<void> {
   const frontendFlag = argv.indexOf('--frontend');
   const frontendUrl = frontendFlag >= 0 ? argv[frontendFlag + 1] : undefined;
+
+  // Lazy-load the doctor bundle (`./doctor.mjs` in dist) so `cavuno-board setup`
+  // never parses the bundled HTML parser and the published tarball keeps one copy.
+  const doctorModulePath = './doctor.mjs';
+  const { runDoctor } = (await import(
+    /* @vite-ignore */ doctorModulePath
+  )) as typeof import('./doctor/run');
 
   const { results, summary } = await runDoctor({
     env: {
