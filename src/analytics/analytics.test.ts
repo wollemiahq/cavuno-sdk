@@ -139,7 +139,7 @@ describe('@cavuno/board/analytics', () => {
     expect(url).toBe(DEFAULT_COLLECT_URL);
   });
 
-  it('track POSTs JSON to central collect with Bearer publishable key', () => {
+  it('track POSTs CORS-simple JSON to central collect with body publishable key', () => {
     install({ publishableKey: 'pk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' });
     track('job_apply_click', { jobId: 'job_1' });
 
@@ -147,9 +147,9 @@ describe('@cavuno/board/analytics', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(DEFAULT_COLLECT_URL);
     expect(init.method).toBe('POST');
-    expect((init.headers as Record<string, string>).Authorization).toBe(
-      'Bearer pk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-    );
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toBeUndefined();
+    expect(headers['Content-Type']).toBe('text/plain;charset=UTF-8');
     expect(JSON.parse(String(init.body))).toEqual({
       publishableKey: 'pk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       action: 'job_apply_click',
@@ -265,9 +265,8 @@ describe('@cavuno/board/analytics', () => {
       expect(init.method).toBe('POST');
       expect(init.keepalive).toBe(true);
       expect(init.credentials).toBe('omit');
-      expect(init.headers).toMatchObject({
-        Authorization: `Bearer ${PK}`,
-        'Content-Type': 'application/json',
+      expect(init.headers).toEqual({
+        'Content-Type': 'text/plain;charset=UTF-8',
       });
       expect(JSON.parse(init.body as string)).toEqual({
         publishableKey: PK,

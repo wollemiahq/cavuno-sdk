@@ -27,7 +27,7 @@ for (const item of items) {
     item.slug;
     item.name;
     item.companyCount;
-  } else {
+  } else if (item.type === 'term') {
     item.termType;
     item.displayName;
     item.canonicalSlug;
