@@ -964,7 +964,7 @@ describe('board.salaries', () => {
     ).toEqual(detail);
   });
 
-  it('the four index lists hit their hub routes, forwarding locale', async () => {
+  it('the index and pay lists hit their routes, forwarding locale', async () => {
     const spy = stubFetch();
     const board = makeBoard();
 
@@ -972,12 +972,14 @@ describe('board.salaries', () => {
     await board.salaries.titles.list({ locale: 'de' });
     await board.salaries.skills.list();
     await board.salaries.locations.list({ locale: 'de' });
+    await board.salaries.pay.list({ locale: 'de' });
 
     expect(sentUrl(spy, 0)).toBe(`${BASE}/salaries/companies`);
     expect(spy.mock.calls[0]![1]?.method ?? 'GET').toBe('GET');
     expect(sentUrl(spy, 1)).toBe(`${BASE}/salaries/titles?locale=de`);
     expect(sentUrl(spy, 2)).toBe(`${BASE}/salaries/skills`);
     expect(sentUrl(spy, 3)).toBe(`${BASE}/salaries/locations?locale=de`);
+    expect(sentUrl(spy, 4)).toBe(`${BASE}/salaries/pay?locale=de`);
   });
 
   it('passes the location index (flattened tree) through unchanged', async () => {

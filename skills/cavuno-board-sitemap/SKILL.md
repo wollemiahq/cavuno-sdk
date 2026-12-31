@@ -158,11 +158,13 @@ this deduplicated sitemap heuristic. Use an explicit sort or search with
 
 ## Preserve the named v1 exclusions
 
-The walker omits families that v1 can discover only through per-slug N+1
-reads: cross-axis salary pages (title×location, skill×location,
+The walker mirrors the board's published sitemap (`board.sitemap()`), which
+includes every family below. Only when the API predates that endpoint (404)
+does it walk the catalog instead, and then it omits families that v1 can
+discover only through per-slug N+1 reads: cross-axis salary pages (title×location, skill×location,
 company×category, and per-entity salary indexes) and job
 place×category/place×skill combinations. Internal links keep them reachable
-until a bulk-pairs endpoint lets the walker add them.
+there.
 
 ## Publish discovery
 
@@ -185,7 +187,7 @@ Finish only after every applicable check passes:
 - More than 45,000 URLs produce numbered `-2`, `-3`, and later files without
   dropping or duplicating a URL.
 - robots.txt points to the absolute `/sitemap.xml` URL.
-- No excluded N+1 URL family is enumerated outside the walker.
+- No URL family is enumerated outside the walker.
 
 ## Cavuno SDK reference
 
