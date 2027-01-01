@@ -44,6 +44,30 @@ region it shares a name with ("New York, NY" under "New York", "Washington,
 DC" beside "Washington"). Keep `placeName` for data you pass on, such as
 JSON-LD.
 
+## Show hourly and yearly pay
+
+`salaries.pay.list()` returns typical pay per job title as employers posted it.
+Use it for titles paid by the hour: `salaries.titles` counts salaried jobs only,
+so an hourly-only title appears here and may be missing there.
+
+```ts snippet
+const pay = await board.salaries.pay.list();
+for (const title of pay.data) {
+  title.slug;
+  title.currency;
+  title.countryCode;
+  title.hour?.median;
+  title.year?.percentile25;
+  title.year?.companyCount;
+}
+```
+
+`hour` and `year` come from different jobs. Show them as two figures and never
+convert one into the other. Either is `null` when too few jobs or companies post
+that kind of pay; leave that figure out. Format amounts in the item's own
+`currency`, which can differ from the board's salary currency, and name the
+country from `countryCode`.
+
 ## Retrieve detail and canonicalize slugs
 
 Every axis `retrieve(slug)` accepts an inbound English or board-language slug.
