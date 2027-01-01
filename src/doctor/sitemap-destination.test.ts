@@ -160,7 +160,7 @@ describe('doctor sitemap destination confinement', () => {
         },
       });
       expect(results.find((r) => r.id === 'read.sitemap')?.status).toBe('fail');
-      expect(calls).toHaveLength(10);
+      expect(calls).toHaveLength(8);
     },
   );
 });
