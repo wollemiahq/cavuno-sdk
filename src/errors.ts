@@ -24,6 +24,9 @@ export const BOARD_API_ERROR_CODES = [
   'auth_unauthenticated',
   'auth_forbidden',
   'plan_upgrade_required',
+  // An identical request is still running; send it again right away and it
+  // waits for the first one
+  'idempotency_in_progress',
   'unknown_error',
   // Board resolution + custom pages
   'boards_not_found',

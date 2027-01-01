@@ -246,7 +246,7 @@ Removal is the signed-in lane's stop action; there is no pause state.
 
 - The feature flag hides both lanes when disabled.
 - Anonymous subscribe sends `consent: true` and reveals no subscription existence.
-- The confirm UI handles all four statuses, including resend after expiry.
+- The confirm UI handles all six statuses, including resend after expiry.
 - Manage reads use `subscription`; manage writes use `subscriptionId`.
 - Job pages opened from a digest call `recordClick` once, server-side, with the visitor's user agent; the unsubscribe passes the link's `ja_*` attribution.
 - Editing one field preserves every other field in both full-replace APIs.
