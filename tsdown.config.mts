@@ -119,7 +119,7 @@ export default defineConfig([
     fixedExtension: false,
     shims: true,
     sourcemap: false,
-    minify: false,
+    minify: true,
     checks: { legacyCjs: false },
     outputOptions: {
       codeSplitting: false,
@@ -129,8 +129,7 @@ export default defineConfig([
   {
     entry: { bin: 'src/bin.ts' },
     deps: {
-      alwaysBundle: ['parse5', 'entities'],
-      onlyBundle: false,
+      neverBundle: ['./doctor.mjs'],
     },
     format: ['esm'],
     dts: false,
@@ -141,7 +140,7 @@ export default defineConfig([
     clean: false,
     fixedExtension: false,
     sourcemap: false,
-    minify: false,
+    minify: true,
     outputOptions: {
       codeSplitting: false,
     },

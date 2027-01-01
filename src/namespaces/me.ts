@@ -833,8 +833,9 @@ export function meNamespace(client: BoardClient) {
       },
 
       /**
-       * Delete a company I admin (soft-delete cascade + Forager
-       * exclusion). Resolves void on success (204).
+       * Delete a company I admin, with its jobs. When the company has its own
+       * website domain, backfill does not add it again. Resolves void on
+       * success (204).
        *
        * @example
        * await board.me.companies.delete('acme');
