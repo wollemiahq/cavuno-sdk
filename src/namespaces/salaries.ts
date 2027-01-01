@@ -14,6 +14,7 @@ import type {
   SkillSalaryDetail,
   TitleLocationSalary,
   TitleLocationsIndex,
+  TitlePay,
   TitleSalaryDetail,
 } from '../types/salaries';
 
@@ -39,6 +40,18 @@ export function salariesNamespace(client: BoardClient) {
           '/salaries/companies',
           options,
         );
+      },
+    },
+    /**
+     * Typical hourly and yearly pay per job title, as posted. The two are
+     * separate figures; either is `null` when too few jobs post it.
+     */
+    pay: {
+      list(query?: SalaryDetailQuery, options?: FetchOptions) {
+        return client.fetch<ListEnvelope<TitlePay>>('/salaries/pay', {
+          ...options,
+          query,
+        });
       },
     },
     titles: {

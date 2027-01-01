@@ -179,6 +179,32 @@ describe('runReadProbes board identity', () => {
   });
 });
 
+describe('runReadProbes empty sitemap', () => {
+  const sitemapStatus = async (api: { status?: number; body?: string }) => {
+    const results = await runReadProbes(
+      healthyRoutes({
+        '/sitemap.xml': { body: '<sitemapindex></sitemapindex>' },
+        [`${BOARD_ROUTE}/sitemap`]: api,
+      }),
+      'https://front.example',
+      SEO,
+      ENV,
+    );
+    return results.find((r) => r.id === 'read.sitemap')?.status;
+  };
+
+  // A sandbox board is kept out of search, so its sitemap lists nothing.
+  it('passes only when the Board API lists nothing either', async () => {
+    const body = (buckets: unknown[]) =>
+      JSON.stringify({ object: 'board_sitemap', buckets });
+    expect(await sitemapStatus({ body: body([]) })).toBe('pass');
+    expect(
+      await sitemapStatus({ body: body([{ bucket: 'marketing', count: 4 }]) }),
+    ).toBe('fail');
+    expect(await sitemapStatus({ status: 503 })).toBe('fail');
+  });
+});
+
 describe('runReadProbes SEO file probes', () => {
   it('passes when robots, ads.txt, IndexNow, and GSC match the snapshot', async () => {
     const home = `<html><head><meta name="google-site-verification" content="gsc-token"></head><body><div>home</div>
