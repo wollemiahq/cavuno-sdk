@@ -787,6 +787,7 @@ export type {
   SkillSalaryDetail,
   TitleLocationSalary,
   TitleLocationsIndex,
+  TitlePay,
   TitleSalaryDetail,
 } from './types/salaries';
 
